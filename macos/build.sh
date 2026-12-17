@@ -17,7 +17,7 @@ for arch in arm64 x86_64; do
   xcrun swiftc "${flags[@]}" -target "$arch-apple-macos13.0" -O -whole-module-optimization macos/Sources/*.swift -o "$work/DiskLens-$arch"
 done
 lipo -create "$work/DiskLens-arm64" "$work/DiskLens-x86_64" -output "$bin"
-lipo -verify_arch arm64 x86_64 "$bin"
+lipo "$bin" -verify_arch arm64 x86_64
 lipo -info "$bin"
 codesign --force --sign - --timestamp=none --options runtime "$app"
 codesign --verify --deep --strict --verbose=2 "$app"
@@ -39,6 +39,6 @@ hdiutil attach -readonly -nobrowse -mountpoint "$work/mount" "$dmg"
 trap 'hdiutil detach "$work/mount" -quiet' EXIT
 codesign --verify --deep --strict "$work/mount/DiskLens.app"
 test "$(readlink "$work/mount/Applications")" = "/Applications"
-lipo -verify_arch arm64 x86_64 "$work/mount/DiskLens.app/Contents/MacOS/DiskLens"
+lipo "$work/mount/DiskLens.app/Contents/MacOS/DiskLens" -verify_arch arm64 x86_64
 cd build
 shasum -a 256 DiskLens-macOS-universal.dmg | tee DiskLens-macOS-universal.dmg.sha256
