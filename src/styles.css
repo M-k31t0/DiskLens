@@ -78,6 +78,35 @@ html,body{margin:0;background:var(--paper)}
 #disklens-win .dl-tools button:is([aria-pressed=true],.dl-current){color:var(--action);background:var(--hint)}
 #disklens-win .dl-tools button:active{background:var(--pressed)}
 #disklens-win .dl-tools button svg{stroke-width:1.7}
+#disklens-win .dl-tools .dl-update{color:var(--sub)}
+#disklens-win .dl-tools .dl-update.dl-new{color:var(--action);background:var(--hint)}
+#disklens-win .dl-update.dl-new::after{content:"";position:absolute;right:1px;top:1px;width:8px;height:8px;background:var(--action);border-radius:50%;box-shadow:0 0 0 2px var(--paper)}
+#disklens-win #dl-updates{
+  width:min(380px,95vw);max-height:96vh;border:1px solid var(--divider);
+  color:var(--ink);background:var(--paper);padding:27px 26px 23px;
+  box-shadow:0 18px 70px #0003,0 3px 12px #0001;border-radius:23px;
+  font:inherit;text-align:center;scrollbar-width:thin;
+}
+#dl-updates::backdrop{background:rgba(23,24,32,.22);backdrop-filter:blur(5px)}
+#disklens-win #dl-update-close{position:absolute;top:14px;left:14px;width:28px;height:28px;display:grid;place-items:center;color:var(--sub);background:var(--soft);border-radius:50%}
+#disklens-win #dl-update-close svg{width:16px;height:16px;stroke-width:2.5}
+#disklens-win .dl-update-mark{
+  margin:0 auto 10px;width:56px;height:56px;border-radius:50%;
+  background:conic-gradient(#3487f5 0 36%,var(--paper) 36% 37%,#6867dc 37% 67%,var(--paper) 67% 68%,#ac88dc 68% 84%,var(--paper) 84% 85%,#43bda9 85% 99%,var(--paper) 99%);
+  mask:radial-gradient(transparent 46%,#000 47%);
+}
+#disklens-win #dl-version{color:var(--sub);font-size:13px;letter-spacing:.01em}
+#disklens-win #dl-update-title{margin:14px 0 7px;font-size:18px;letter-spacing:-.025em}
+#disklens-win #dl-update-message{line-height:1.65;color:var(--sub);font-size:13.5px;text-wrap:balance}
+#disklens-win #dl-update-progress{width:100%;accent-color:var(--action);height:9px;margin-top:14px}
+#disklens-win #dl-update-notes{font-size:13px;display:inline-flex;align-items:center;gap:3px;padding:6px 4px;margin-top:6px;color:var(--action)}
+#disklens-win #dl-update-notes svg{width:13px;height:13px}
+#disklens-win .dl-update-actions{margin-top:20px;display:flex;align-items:center;justify-content:center;gap:10px}
+#disklens-win .dl-update-actions button{font-size:14px;border-radius:22px;padding:9px 18px;background:var(--soft);white-space:nowrap;font-weight:550;text-align:center;flex:1}
+#disklens-win :is(#dl-update-close,#dl-update-later):hover{background:var(--pressed)}
+#disklens-win #dl-update-go{color:#fff;background:#0071e3;flex:1.7}
+#disklens-win #dl-update-go:enabled:hover{background:#0066ce}
+#disklens-win #dl-update-go:active{background:#0058b5}
 #disklens-win #dl-count:empty{display:none}
 #disklens-win #dl-count{display:grid;place-items:center;font-weight:600;color:#fff;background:#0071e3;font-size:10px;line-height:16px;min-width:16px;padding-inline:4px;position:absolute;right:-2px;top:-3px;border-radius:12px;box-shadow:0 0 0 2px var(--paper)}
 #disklens-win .dl-place{position:relative;flex:1;min-width:0;--up-size:36px;--loc-gap:11px}

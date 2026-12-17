@@ -23,6 +23,7 @@
         <button type="button" class="dl-clean" data-act="safe" aria-label="削除候補を見る" aria-controls="dl-pane"><span data-icon="broom"></span></button>
         <button type="button" class="dl-tray" data-act="basket" aria-label="整理リスト" aria-controls="dl-pane"><span data-icon="tray"></span><span id="dl-count" aria-hidden="true"></span></button>
       </div>
+      <button type="button" class="dl-update" data-act="updates" aria-label="ソフトウェアアップデート" aria-haspopup="dialog" aria-controls="dl-updates" hidden><span data-icon="download"></span></button>
     </div>
   </header>
   <div class="dl-body">
@@ -38,6 +39,19 @@
   <footer class="dl-foot" id="dl-foot" aria-live="polite"></footer>
   <div id="dl-notice" role="status" hidden></div>
   <div id="dl-announce" aria-live="polite" class="dl-invisible"></div>
+  <dialog id="dl-updates" aria-labelledby="dl-update-title" aria-describedby="dl-update-message">
+    <button id="dl-update-close" type="button" aria-label="閉じる"><span data-icon="close"></span></button>
+    <div class="dl-update-mark" aria-hidden="true"></div>
+    <div id="dl-version"></div>
+    <h2 id="dl-update-title" aria-live="polite">アップデートを確認中</h2>
+    <p id="dl-update-message"></p>
+    <progress id="dl-update-progress" max="100" aria-label="ダウンロードの進捗" hidden></progress>
+    <button id="dl-update-notes" type="button">GitHub で詳細を見る<span data-icon="external"></span></button>
+    <div class="dl-update-actions">
+      <button id="dl-update-later" type="button">閉じる</button>
+      <button id="dl-update-go" type="button">再確認</button>
+    </div>
+  </dialog>
 </div>
 
 <div id="tip" role="tooltip" hidden></div>

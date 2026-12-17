@@ -1,13 +1,14 @@
-param([switch]$FromApp)
+param([switch]$FromApp,[switch]$SignUpdate,[switch]$FromStage)
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
+if ($FromApp -and $FromStage) { throw 'Select only one payload source' }
 
 # Build locally by default. When adding an MSI to an existing release, keep
 # the exact published executables and DLLs from the app directory.
 if ($FromApp) {
     $payload = (Resolve-Path -LiteralPath 'app').Path
 } else {
-    & ./build.ps1 -Stage
+    if (!$FromStage) { & ./build.ps1 -Stage }
     $payload = (Resolve-Path -LiteralPath 'build/stage').Path
 }
 $icon = (Resolve-Path -LiteralPath 'build/DiskLens.ico').Path
@@ -37,3 +38,20 @@ if ($LASTEXITCODE) { throw 'Installer linking failed' }
 $hash = (Get-FileHash -LiteralPath $msi -Algorithm SHA256).Hash.ToLowerInvariant()
 Set-Content -LiteralPath "$msi.sha256" -Value "$hash  DiskLens-Setup-x64.msi" -Encoding ascii
 Get-Item -LiteralPath $msi,"$msi.sha256" | Select-Object Name,Length
+if ($SignUpdate) {
+    # Sign the exact asset name, tag and digest checked by DiskLens.
+    $key = [Security.Cryptography.CngKey]::Open('DiskLens.GitHubRelease.v1')
+    $rsa = [Security.Cryptography.RSACng]::new($key)
+    try {
+        $public = [Convert]::ToBase64String($rsa.ExportParameters($false).Modulus)
+        $source = Get-Content -LiteralPath 'src/UpdatePackage.cs' -Raw -Encoding utf8
+        if (!$source.Contains('PublicModulus="' + $public + '"')) { throw 'Unexpected update key' }
+        $data = [Text.Encoding]::ASCII.GetBytes("DiskLens-Setup-x64.msi`nv$version`n$hash`n")
+        $sig = $rsa.SignData($data,[Security.Cryptography.HashAlgorithmName]::SHA256,[Security.Cryptography.RSASignaturePadding]::Pkcs1)
+        [IO.File]::WriteAllBytes("$msi.sig",$sig)
+        Get-Item -LiteralPath "$msi.sig" | Select-Object Name,Length
+    } finally {
+        $rsa.Dispose()
+        $key.Dispose()
+    }
+}

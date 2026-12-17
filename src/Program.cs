@@ -13,33 +13,41 @@ using System.Linq;
 
 [assembly: AssemblyTitle("DiskLens")]
 [assembly: AssemblyProduct("DiskLens")]
-[assembly: AssemblyVersion("0.5.0.0")]
+[assembly: AssemblyVersion("0.6.0.0")]
+[assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 
 namespace DiskLens {
     internal static class Program {
         [STAThread]
-        static void Main(){
+        static int Main(string[] args){
             AppContext.SetSwitch("Switch.System.IO.UseLegacyPathHandling",false);
             AppContext.SetSwitch("Switch.System.IO.BlockLongPaths",false);
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            Application.Run(new Lens(ScanStore.Local()));
+            if(args.Length>0&&args[0]=="--apply-update")return UpdateInstall.Run(args);
+            RunApp();
+            return 0;
+        }
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        static void RunApp(){
+            Application.Run(new Lens(ScanStore.Local(),updates:new GitHubUpdates()));
         }
     }
-    internal class Lens:Form {
+    internal partial class Lens:Form {
         internal readonly WebView2 browser=new WebView2();
         private readonly JavaScriptSerializer json=new JavaScriptSerializer { MaxJsonLength=10485760 };
         internal Presentation state;
         private CancellationTokenSource task;
         private ChangeLog changes;
         private bool closing,operating;
-        private bool busy {get{return task!=null||operating;}}
+        private bool busy {get{return task!=null||operating||download!=null;}}
         readonly ScanStore store;
         readonly string initialRoot;
         internal Task<bool> PendingSave=Task.FromResult(true);
         private bool started;
-        internal Lens(ScanStore storage=null,string firstRoot=null){
+        internal Lens(ScanStore storage=null,string firstRoot=null,GitHubUpdates updates=null){
             store=storage;
+            updater=updates;
             initialRoot=firstRoot??Path.GetPathRoot(Environment.SystemDirectory);
             Text="DiskLens";
             StartPosition=FormStartPosition.CenterScreen;
@@ -53,6 +61,7 @@ namespace DiskLens {
             FormClosing+=async delegate(object sender,FormClosingEventArgs args){
                 if(operating){args.Cancel=true;return;}
                 closing=true;if(task!=null)task.Cancel();
+                StopUpdates();
                 StopWatching();
                 if(!PendingSave.IsCompleted){
                     args.Cancel=true;Hide();
@@ -106,13 +115,22 @@ namespace DiskLens {
             if(closing||ev.Source!="about:blank"||ev.WebMessageAsJson.Length>12000)return;
             try{
                 var q=json.Deserialize<Query>(ev.WebMessageAsJson);
-                if(q==null)return;
+                if(q==null||closing)return;
+                if(q.action=="updateCheck"){await CheckForUpdate(false);return;}
+                if(q.action=="updateApply"){await ApplyUpdate(q.mode);return;}
+                if(q.action=="updateCancel"){if(download!=null)download.Cancel();return;}
+                if(q.action=="updateNotes"){
+                    try{Process.Start(new ProcessStartInfo(GitHubUpdates.Releases+"/latest"){UseShellExecute=true});}
+                    catch(Exception){Send(new{type="notice",text="ブラウザーを開けませんでした。"});}
+                    return;
+                }
                 if(q.action=="cancel"){if(task!=null)task.Cancel();return;}
                 if(busy)return;
                 if(q.action=="ready"||q.action=="drives"){
                     bool startup=q.action=="ready"&&!started&&store!=null;
                     if(startup)started=true;
                     Send(new{type=q.action,drives=Presentation.DriveList(),system=Path.GetPathRoot(Environment.SystemDirectory),startup=startup});
+                    if(q.action=="ready")StartUpdates();
                     if(startup){
                         var last=await Task.Run(()=>store.Last());
                         if(closing||busy)return;

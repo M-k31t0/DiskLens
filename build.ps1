@@ -46,11 +46,11 @@ try{
     foreach($frame in $frames){$writer.Write([byte[]]$frame)}
 }finally{$writer.Dispose();$stream.Dispose()}
 $flags=@('/nologo','/optimize+','/codepage:65001','/platform:x64',"/target:$kind","/out:$output","/main:$main",'/win32icon:build/DiskLens.ico','/win32manifest:src/app.manifest',
-    '/r:System.Core.dll','/r:System.Drawing.dll','/r:System.Windows.Forms.dll','/r:System.Web.Extensions.dll','/r:System.Security.dll',
+    '/r:System.Core.dll','/r:System.Drawing.dll','/r:System.Windows.Forms.dll','/r:System.Web.Extensions.dll','/r:System.Security.dll','/r:System.Net.Http.dll',
     "/r:$dest/Microsoft.Web.WebView2.Core.dll","/r:$dest/Microsoft.Web.WebView2.WinForms.dll",
     '/resource:src/index.html,index.html','/resource:src/styles.css,styles.css','/resource:src/app.js,app.js')
 $source=@(Get-ChildItem -LiteralPath src -Filter '*.cs' | ForEach-Object {$_.FullName})
-if($Tests){$source+=@((Join-Path $PSScriptRoot 'tests/Checks.cs'))}
+if($Tests){$source+=@((Join-Path $PSScriptRoot 'tests/Checks.cs'),(Join-Path $PSScriptRoot 'tests/Updates.cs'))}
 & $compiler @flags @source
 if($LASTEXITCODE -ne 0){throw 'Compilation failed'}
 Write-Output $output

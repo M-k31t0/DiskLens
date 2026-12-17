@@ -15,6 +15,7 @@ LastScan.bin
 # Distribution archives and local previews
 /*.zip
 /*.msi
+/*.msi.sig
 *.wixpdb
 *.wixobj
 /*.sha256

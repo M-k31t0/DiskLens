@@ -20,3 +20,15 @@ PowerShell 7 で `./installer.ps1` を実行すると、`build/stage` で本体�
 既存の ZIP 版と同一のバイナリを使う場合は、そのリリースの `app` と `build/DiskLens.ico` を用意し、`./installer.ps1 -FromApp` を実行します。配布する MSI のバージョンは EXE のファイルバージョンから取得します。
 
 セットアップの定義は `installer/DiskLens.wxs` です。現在のユーザーだけを対象とし、スタートメニューにショートカットを作成します。無人インストール時にデスクトップにも追加する場合は `DESKTOPSHORTCUT=1` を指定します。更新時も UpgradeCode と各コンポーネントの GUID を維持してください。スキャンキャッシュと WebView2 のユーザーデータは MSI の削除対象に含めていません。
+
+## アプリ内更新用の配布
+
+1. `src/Program.cs` と `src/app.manifest` のバージョンをそろえます。MSI 用の先頭3要素を上げ、タグは `vX.Y.Z` の形式にします。ドラフトやプレリリースはアプリ内更新の対象外です。
+2. `./package.ps1 -Stage` で ZIP 版を作り、`./installer.ps1 -FromStage -SignUpdate` で同じバイナリから MSI、SHA-256 と更新用の署名を作ります。MSI を再ビルドした場合は署名も作り直してください。
+3. `DiskLens-Setup-x64.msi`、`DiskLens-Setup-x64.msi.sig`、`DiskLens-Setup-x64.msi.sha256`、ZIP とそのチェックサムを GitHub Releases の同じドラフトに添付し、内容を確認してから正式版として公開します。
+
+更新用の秘密鍵はリリース担当者の Windows ユーザーの CNG 鍵ストアにある `DiskLens.GitHubRelease.v1` です。秘密鍵はエクスポート不可で、リポジトリには公開鍵だけが含まれます。鍵のない環境でも `-SignUpdate` を付けずにインストーラをビルドできます。鍵を移行する際は、旧鍵が使えるうちに次の公開鍵を含む移行版を旧鍵で署名してください。旧鍵を失った場合は新しい信頼鍵の配布に手動インストールが必要です。
+
+検証対象は `DiskLens-Setup-x64.msi`、タグ、MSI の SHA-256（小文字の16進数）をこの順に LF で区切り、末尾にも LF を付けた ASCII 文字列です。RSA-3072 と SHA-256、PKCS#1 v1.5 による署名を 384 バイトのファイルとして添付します。これはアプリ独自の更新検証に使います。Windows の Authenticode 署名は付与していません。
+
+`src/GitHubUpdates.cs` は GitHub の公開 API とダウンロード、`src/UpdatePackage.cs` は署名検証、`src/UpdateWindow.cs` は確認と更新の状態管理、`src/UpdateInstall.cs` はアプリ終了後の再検証、MSI 実行と再起動を担当します。`tests/Updates.cs` では通信先をテスト用に差し替え、エラーや不正な配布物を確認します。

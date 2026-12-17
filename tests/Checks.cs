@@ -11,7 +11,7 @@ using System.Collections.Generic;
 using System.Web.Script.Serialization;
 
 namespace DiskLens {
-    internal static class Checks {
+    internal static partial class Checks {
         static string dir;
         static string build=AppDomain.CurrentDomain.BaseDirectory;
         static string log=Path.Combine(build,"results.log");
@@ -242,6 +242,10 @@ namespace DiskLens {
             await Hit("button.dl-core");
             await Wait("document.querySelector('.dl-destination h2')?.textContent==='撮影データ'");
             await Shot("location-light");
+            window.Send(new{type="update",status="available",current="0.5.0",latest="0.6.0",installed=true,percent=0,bytes=500000,text=""});
+            await Hit(".dl-update");
+            await Shot("updates-available");
+            await Hit("#dl-update-later");
             await Hit(".dl-view");
             await Wait("document.querySelectorAll('.dl-row .dl-itemicon').length===6");
             await Shot("inspector-light");
@@ -276,6 +280,7 @@ namespace DiskLens {
             Require(window.state==null,"no initial scan");
             Require(await JS("document.querySelector('.dl-address').textContent.endsWith(':'+String.fromCharCode(92))")=="true","absolute drive root before scanning");
             await Shot("start");
+            await UpdateChecks();
             await Hit(".dl-drive");
             await Wait("document.querySelector('.dl-drivemenu .dl-volume-track')");
             await Shot("drive-menu");
@@ -335,6 +340,9 @@ namespace DiskLens {
             await Shot("basket");
             await CheckPanel("basket");
             Require(window.state.Staged.Count==1,"staging");
+            await Hit(".dl-update");
+            Require(await JS("document.querySelector('#dl-update-go').disabled&&document.querySelector('#dl-update-message').innerText.includes('整理リスト')")=="true","updates never discard staged files");
+            await Hit("#dl-update-later");
             var timer=new System.Windows.Forms.Timer{Interval=160};
             bool cancelled=false;
             timer.Tick+=(s,e)=>{
@@ -403,7 +411,7 @@ namespace DiskLens {
                 Engine();
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
-                window=new Lens();
+                window=new Lens(updates:new GitHubUpdates(updates));
                 window.ShowInTaskbar=false;
                 window.Opacity=0;
                 window.StartPosition=FormStartPosition.Manual;

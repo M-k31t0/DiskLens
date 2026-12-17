@@ -3,6 +3,8 @@
   const $=s=>app.querySelector(s), all=s=>[...app.querySelectorAll(s)];
   const side=$('#dl-pane'), locationBox=$('#dl-location'), chart=$('#dl-map'), mid=$('#dl-middle');
   const glyphs={
+    download:'<circle cx="12" cy="12" r="9.5"/><path d="M12 6.7v10.4m-4.1-4.2L12 17.1l4.1-4.2"/>',
+    external:'<path d="M5 19 19 5M6.5 5H19v12.5"/>',
     copy:'<rect x="8" y="8" width="12.5" height="13" rx="2.4"/><path d="M5.5 16H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v.5"/>',
     folder:'<path d="M2.5 6.7a2.2 2.2 0 0 1 2.2-2.2h4.1c1.7 0 2 2.6 3.8 2.6h6.7a2.2 2.2 0 0 1 2.2 2.2v8.2a2.2 2.2 0 0 1-2.2 2.2H4.7a2.2 2.2 0 0 1-2.2-2.2zM2.5 10h19"/>',
     drive:'<path d="M2.8 14.5 5.3 6a2 2 0 0 1 2-1.5h9.4a2 2 0 0 1 2 1.5l2.5 8.5"/><rect x="2.5" y="13" width="19" height="6.5" rx="2.5"/><path d="M17.5 16.2h.1"/>',
@@ -421,8 +423,9 @@
     drawAddress(label,path,up);
     if(menu==='drives')locationBox.insertAdjacentHTML('beforeend',driveMenu());
     const opened=openNow();
-    $('.dl-tools').hidden=busy;
-    all('.dl-tray,.dl-clean,.dl-view,.dl-refresh').forEach(el=>el.hidden=!info);
+    $('.dl-pick').hidden=busy;
+    all('.dl-tray,.dl-clean,.dl-view,.dl-refresh').forEach(el=>el.hidden=busy||!info);
+    renderUpdate();
     view.innerHTML=icon(opened?'pie':'list',21);
     view.classList.toggle('dl-current',opened&&panel!=='safe'&&panel!=='basket');
     view.setAttribute('aria-label',opened?'円グラフに戻る':'内訳を表示');
@@ -716,9 +719,78 @@
     if(panel!=='map'){setPanel('map');return}
     if(prevChild())goTo(current.parent);
   }
+  const updateButton=$('.dl-update'),sheet=$('#dl-updates'),updateGo=$('#dl-update-go');
+  const updateClose=$('#dl-update-close'),updateLater=$('#dl-update-later'),updateNotes=$('#dl-update-notes');
+  let update=null,announced='';
+  function renderUpdate(){
+    if(!update)return;
+    const {status,current,latest,bytes,installed,text,percent}=update;
+    const available=status==='available',downloading=status==='downloading',installing=status==='installing';
+    const working=downloading||installing,ready=available&&!busy&&!info?.staged?.length;
+    updateButton.hidden=false;
+    updateButton.classList.toggle('dl-new',available);
+    updateButton.setAttribute('aria-label',available?'DiskLens '+latest+' に更新できます':'ソフトウェアアップデート');
+    if(available&&announced!==latest&&!busy&&!sheet.open){
+      announced=latest;
+      message('DiskLens '+latest+' に更新できます。右上の更新アイコンをご確認ください。');
+    }
+    $('#dl-version').textContent='DiskLens '+current;
+    let title='',body=text;
+    if(available){
+      title='DiskLens '+latest+' が利用できます';
+      if(busy)body='スキャンや整理が完了してから更新できます。';
+      else if(info?.staged?.length)body='整理リストを空にしてから更新してください。';
+      else if(!body)body=installed?'更新をダウンロードして、DiskLens を再起動します。':
+          'インストール版に切り替えて起動します。現在のポータブル版はそのまま残ります。';
+    }else if(status==='current'){
+      title='最新バージョンです';
+      body='起動時と、その後は6時間ごとに GitHub で最新の正式版を確認します。';
+    }else if(downloading){
+      title=percent===100?'更新ファイルを確認中':'ダウンロード中';
+      body=percent+'%  ·  '+pretty(bytes);
+    }else if(installing){
+      title='アップデートを開始します';
+      body='完了後に DiskLens を再起動します。';
+    }else if(status==='error'){
+      title='更新を確認できませんでした';
+    }else{
+      title='アップデートを確認中…';
+      body='GitHub の最新リリースを確認しています。';
+    }
+    $('#dl-update-title').textContent=title;
+    $('#dl-update-message').textContent=body;
+    const bar=$('#dl-update-progress');
+    bar.hidden=!downloading;
+    bar.value=percent||0;
+    updateClose.hidden=working;
+    updateNotes.hidden=working;
+    updateLater.hidden=installing;
+    updateLater.textContent=downloading?'ダウンロードを中止':available?'後で':'閉じる';
+    updateGo.hidden=working||status==='checking';
+    updateGo.disabled=available&&!ready;
+    updateGo.textContent=available?(installed?'更新して再起動':'インストール版に更新'):'再確認';
+  }
+  sheet.addEventListener('click',e=>{
+    e.stopPropagation();
+    const b=e.target.closest('button');
+    if(!b||b.disabled)return;
+    if(b===updateGo){
+      const apply=update.status==='available';
+      updateGo.disabled=true;
+      post(apply?'updateApply':'updateCheck',{mode:update.latest});
+    }else if(b===updateNotes)post('updateNotes');
+    else if(update.status==='downloading')post('updateCancel');
+    else if(update.status!=='installing')sheet.close();
+  });
+  sheet.addEventListener('cancel',e=>{
+    if(update.status==='downloading'||update.status==='installing')e.preventDefault();
+  });
+  sheet.addEventListener('close',()=>{hideTip();updateButton.focus({preventScroll:true})});
   web.addEventListener('message',ev=>{
     const r=ev.data;
-    if(r.type==='ready'||r.type==='drives'){
+    if(r.type==='update'){
+      update=r;renderUpdate();
+    }else if(r.type==='ready'||r.type==='drives'){
       drives=r.drives;selected=drives.find(x=>x.id===(selected?.id||r.system))||drives[0]||null;
       if(r.type==='ready'&&!r.startup)startScreen();else showLocation();
     }else if(['scanning','checking','moving'].includes(r.type)){
@@ -786,6 +858,15 @@
     }
     if(act==='copy-path'){copyPath();return}
     if(menu==='path')dismissPath();
+    if(act==='updates'&&update){
+      if(menu){menu='';showLocation();showSide()}
+      toast.hidden=true;announced=update.latest;
+      renderUpdate();
+      sheet.showModal();
+      updateLater.focus({preventScroll:true});
+      play(sheet,[{opacity:0,transform:'scale(.97)'},{opacity:1,transform:'none'}],180);
+      return;
+    }
     if(busy){if(act==='cancel')cancelWork();return}
     const old=menu;menu='';
     if(old){showLocation();if(old==='sort')showSide()}
@@ -832,6 +913,7 @@
   });
   app.addEventListener('pointermove',e=>{
     if(e.pointerType==='touch')return;
+    if(sheet.open)return;
     const button=e.target.closest('.dl-verdict,button');
     showTip(button?.classList.contains('dl-core')&&!e.target.closest('.dl-return')?null:button);
     if(menu||busy||!info)return;
@@ -840,6 +922,7 @@
   });
   app.addEventListener('pointerleave',()=>{light(null);hideTip()});
   app.addEventListener('focusin',e=>{
+    if(sheet.open)return;
     if(!e.target.matches(':focus-visible'))return;
     showTip(e.target.closest('button'),true);
     const r=e.target.closest('[data-row]');
@@ -851,6 +934,7 @@
   });
   document.addEventListener('scroll',hideTip,true);
   document.addEventListener('keydown',e=>{
+    if(sheet.open){if(e.key==='F5'||e.key==='Backspace')e.preventDefault();return}
     if(e.altKey&&e.key==='ArrowUp'&&!e.isComposing&&!busy&&info&&prevChild()){
       e.preventDefault();menu='';hideTip();
       if(!e.repeat)goTo(current.parent);
