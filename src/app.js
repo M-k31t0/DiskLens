@@ -260,7 +260,17 @@
     tick(start);
   }
 
-  const web=window.chrome.webview;
+  const mac=!!window.webkit?.messageHandlers?.disklens;
+  const web=mac?{
+    postMessage:msg=>window.webkit.messageHandlers.disklens.postMessage(JSON.stringify(msg)),
+    addEventListener:(_,handler)=>window.addEventListener('disklens',handler)
+  }:window.chrome.webview;
+  const revealLabel=mac?'Finder で表示':'エクスプローラーで表示';
+  if(mac){
+    $('.dl-refresh').setAttribute('aria-keyshortcuts','Meta+R Meta+Shift+R');
+    $('.dl-refresh').dataset.tooltip='再スキャン（⌘R・全件は ⇧⌘R）';
+    $('.dl-pick').setAttribute('aria-keyshortcuts','Meta+O');
+  }
   const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;');
   const fmt=new Intl.NumberFormat('ja-JP',{maximumFractionDigits:1});
   const formatted=x=>fmt.format(x);
@@ -287,12 +297,12 @@
   const prevChild=()=>current?.parent>=0;
   const diskLabel=()=>drives.find(x=>x.id===info?.root)?.name;
   const rootName=()=>diskLabel()||current?.name||selected?.name||'DiskLens';
-  const slash=String.fromCharCode(92);
+  const slash=mac?'/':String.fromCharCode(92);
   let ancestors=[],visiblePath='',activeScanPath='';
   function parentButton(content,style){
     const name=ancestors[0]?.name;
     const label=name?'「'+name+'」に戻る':'親フォルダーに戻る';
-    return doBtn('parent',content,style,'aria-label="'+esc(label)+'" aria-keyshortcuts="Alt+ArrowUp"');
+    return doBtn('parent',content,style,'aria-label="'+esc(label)+'" aria-keyshortcuts="'+(mac?'Meta':'Alt')+'+ArrowUp"');
   }
   const pathMeasure=document.createElement('canvas').getContext('2d');
   const graphemes=new Intl.Segmenter('ja',{granularity:'grapheme'});
@@ -302,8 +312,8 @@
     pathMeasure.font=font;
     const fits=s=>pathMeasure.measureText(s).width<=width-2;
     if(fits(path))return path;
-    const root=path.slice(0,3);
-    const segments=path.slice(3).split(slash);
+    const root=mac?'/':path.slice(0,3);
+    const segments=path.slice(root.length).split(slash);
     const last=segments.pop()||'';
     const prefix=root+(segments.length?'…'+slash:'');
     if(!fits(prefix+last)){
@@ -369,7 +379,7 @@
     let ok=false;
     try{ok=document.execCommand('copy')}catch{}
     if(ok){dismissPath(true);message('パスをコピーしました')}
-    else message('Ctrl + C でコピーできます');
+    else message(mac?'⌘C でコピーできます':'Ctrl + C でコピーできます');
   }
   function dismissPath(focus=false){
     if(menu!=='path')return;
@@ -445,7 +455,7 @@
     const big='<span class="dl-big '+(size.length>5?'long':'')+'">'+size+' <small>'+unit+'</small></span>';
     let html;
     if(root){
-      const title=info.root.length===3?'集計済み':'合計';
+      const title=(mac?info.root==='/':info.root.length===3)?'集計済み':'合計';
       html='<span class="dl-corename">'+title+'</span>'+big+'<span class="dl-meta">空き '+pretty(info.free)+'</span>';
     }else{
       const label=node?item.name:item.tip;
@@ -560,7 +570,7 @@
     return '<svg class="dl-itemicon" aria-hidden="true" viewBox="0 0 28 28" width="28" height="28" style="color:'+tone+'">'+paths+'</svg>';
   }
   function detail(n){
-    const controls=actionBtn('reveal','folder','エクスプローラーで表示',idAttr(n))+stageBtn(n);
+    const controls=actionBtn('reveal','folder',revealLabel,idAttr(n))+stageBtn(n);
     const title='<div class="dl-filetitle">'+itemIcon(n)+'<div><h3 dir="auto">'+esc(n.name)+'</h3><div class="dl-caption">'+esc(n.tip)+'</div></div></div>';
     return topLine('情報',controls)+'<div class="dl-details">'+title+
       '<dl class="dl-dl"><dt>サイズ</dt><dd>'+pretty(n.size)+'<span>（'+count(n.size)+' バイト）</span></dd>'+
@@ -571,13 +581,13 @@
   function stats(){
     const reused=info.reused?'<dt>前回の集計を再利用</dt><dd>'+count(info.reused)+' フォルダー</dd>':'';
     return topLine('集計の詳細')+'<div class="dl-details"><dl class="dl-dl"><dt>スキャン範囲</dt><dd>'+esc(info.root)+'</dd><dt>合計</dt><dd>'+pretty(info.bytes)+'</dd><dt>ファイル</dt><dd>'+count(info.files)+'</dd><dt>未集計</dt><dd>'+count(info.skipped)+' 項目</dd>'+reused+'<dt>ドライブ容量</dt><dd>'+pretty(info.capacity)+'</dd><dt>空き</dt><dd>'+pretty(info.free)+'</dd></dl>'+
-    '<p>Shift + F5 で前回の集計を使わずに全件スキャンできます。</p>'+
+    '<p>'+(mac?'⇧⌘R':'Shift + F5')+' で前回の集計を使わずに全件スキャンできます。</p>'+
     '<p>グラフは読み取れたファイルの論理サイズです。圧縮、ハードリンク、システム領域などにより実際の使用量と異なる場合があります。1 GB は 1,024³ バイトとして表示します。</p><p>アクセスできない場所、リンク、オンライン専用項目などは集計から外しています。</p></div>';
   }
   function help(){
-    return topLine('使い方')+'<div class="dl-details"><p>円の領域か名前を選ぶと中身を開きます。左上の戻るボタン、円の中央、Alt + ↑ で親フォルダーに戻れます。左上のパスを押すと、上位の階層を選べます。</p><p>用途は保存場所・拡張子・容量の内訳から推定します。ファイルの中身は読みません。</p></div>'+
-     [['safe','ユーザーの一時フォルダー内で、更新から30日以上経った .tmp と .temp。使用中でないか確認してください。'],['review','自分で内容やバックアップを確かめてから整理してください。'],['protect','システム領域やアプリ設定、保護項目を含むフォルダーなどは整理できません。']].map(([k,v])=>'<div class="dl-explain">'+badge(k)+'<div class="dl-caption">'+v+'</div></div>').join('')+
-     note('＋ でリストに追加。トレイで確認してからごみ箱へ移します。外付けのリムーバブルドライブは閲覧専用です。');
+    return topLine('使い方')+'<div class="dl-details"><p>円の領域か名前を選ぶと中身を開きます。左上の戻るボタン、円の中央、'+(mac?'⌘↑':'Alt + ↑')+' で親フォルダーに戻れます。左上のパスを押すと、上位の階層を選べます。</p><p>用途は保存場所・拡張子・容量の内訳から推定します。ファイルの中身は読みません。</p></div>'+
+     [['safe',(mac?'ホームの Library/Caches':'ユーザーの一時フォルダー')+'内で、更新から30日以上経った .tmp と .temp。使用中でないか確認してください。'],['review','自分で内容やバックアップを確かめてから整理してください。'],['protect','システム領域やアプリ設定、保護項目を含むフォルダーなどは整理できません。']].map(([k,v])=>'<div class="dl-explain">'+badge(k)+'<div class="dl-caption">'+v+'</div></div>').join('')+
+     note('＋ でリストに追加。トレイで確認してからごみ箱へ移します。'+(mac?'ホーム外は閲覧専用です。':'外付けのリムーバブルドライブは閲覧専用です。'));
   }
 
   function row(n){
@@ -617,7 +627,7 @@
       if(p.total)intro='<div class="dl-overview">'+count(p.total)+' 件'+spacer+'<strong>'+pretty(info.candidateSize)+'</strong></div>';
     }else{
       title=panel==='list'?'内訳':'その他';
-      buttons=sorter+actionBtn('help','help','使い方と判定基準')+actionBtn('reveal','folder','エクスプローラーで表示',idAttr(current))+stageBtn(current);
+      buttons=sorter+actionBtn('help','help','使い方と判定基準')+actionBtn('reveal','folder',revealLabel,idAttr(current))+stageBtn(current);
       if(panel==='list'&&prevChild())intro+=explain(current);
       if(p.total>9||filter)intro+='<label class="dl-search">'+icon('scan',17)+'<input id="filter" type="search" maxlength="255" placeholder="この階層を検索" aria-label="この階層を検索" value="'+esc(filter)+'"></label>';
     }
@@ -740,7 +750,7 @@
       title='DiskLens '+latest+' が利用できます';
       if(busy)body='スキャンや整理が完了してから更新できます。';
       else if(info?.staged?.length)body='整理リストを空にしてから更新してください。';
-      else if(!body)body=installed?'更新をダウンロードして、DiskLens を再起動します。':
+      else if(!body)body=mac?'署名を確認してディスクイメージを開きます。DiskLens を終了し、アプリケーションにドラッグしてください。':installed?'更新をダウンロードして、DiskLens を再起動します。':
           'インストール版に切り替えて起動します。現在のポータブル版はそのまま残ります。';
     }else if(status==='current'){
       title='最新バージョンです';
@@ -768,7 +778,7 @@
     updateLater.textContent=downloading?'ダウンロードを中止':available?'後で':'閉じる';
     updateGo.hidden=working||status==='checking';
     updateGo.disabled=available&&!ready;
-    updateGo.textContent=available?(installed?'更新して再起動':'インストール版に更新'):'再確認';
+    updateGo.textContent=available?(mac?'ダウンロード':installed?'更新して再起動':'インストール版に更新'):'再確認';
   }
   sheet.addEventListener('click',e=>{
     e.stopPropagation();
@@ -807,7 +817,7 @@
       busy=false;scanning=false;info=r.info;dict.clear();
       if(reset){
         lastScene=null;lastPanel='map';
-        selected=drives.find(x=>x.id===info.root.slice(0,3))||selected;
+        selected=drives.find(x=>x.id===(mac?info.root:info.root.slice(0,3)))||selected;
       }
       current=normalize(r.node,true);
       ancestors=r.ancestors||[];
@@ -935,7 +945,7 @@
   document.addEventListener('scroll',hideTip,true);
   document.addEventListener('keydown',e=>{
     if(sheet.open){if(e.key==='F5'||e.key==='Backspace')e.preventDefault();return}
-    if(e.altKey&&e.key==='ArrowUp'&&!e.isComposing&&!busy&&info&&prevChild()){
+    if((mac?e.metaKey:e.altKey)&&e.key==='ArrowUp'&&!e.isComposing&&!busy&&info&&prevChild()){
       e.preventDefault();menu='';hideTip();
       if(!e.repeat)goTo(current.parent);
       return;
