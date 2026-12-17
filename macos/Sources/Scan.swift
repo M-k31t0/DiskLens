@@ -1,0 +1,266 @@
+import Foundation
+import Darwin
+
+typealias Payload = [String: Any]
+let fm = FileManager.default
+let home = fm.homeDirectoryForCurrentUser.resolvingSymlinksInPath().path
+func childPath(_ folder: String, _ name: String) -> String {
+    return folder == "/" ? "/" + name : folder + "/" + name
+}
+func within(_ path: String, _ root: String) -> Bool {
+    path == root || path.hasPrefix(root == "/" ? "/" : root + "/")
+}
+func canonical(_ path: String) -> String {
+    URL(fileURLWithPath: path).resolvingSymlinksInPath().standardizedFileURL.path
+}
+
+struct Failure: LocalizedError {
+    let reason: String
+    init(_ reason: String) { self.reason = reason }
+    var errorDescription: String? { reason }
+}
+final class StopFlag {
+    private let lock = NSLock()
+    private var stopped = false
+    func cancel() { lock.lock(); stopped = true; lock.unlock() }
+    func check() throws {
+        lock.lock(); let cancelled = stopped; lock.unlock()
+        if cancelled { throw CancellationError() }
+    }
+}
+
+// Use lstat for every live entry, including trash verification. Do not open
+// file contents or resolve links encountered while walking a directory.
+struct Record: Codable, Equatable {
+    let name: String
+    let device: Int32
+    let inode: UInt64
+    let size: Int64
+    let modified: Int64
+    let changed: Int64
+    let flags: UInt32
+    let mode: UInt16
+    let owner: UInt32
+    let links: UInt16
+    var directory: Bool { (mode & 0o170000) == 0o040000 }
+    var file: Bool { (mode & 0o170000) == 0o100000 }
+    var offline: Bool { (flags & 0x40000000) != 0 || name.hasSuffix(".icloud") }
+    var locked: Bool { owner != getuid() || mode & 0o200 == 0 || (flags & 0x00028002) != 0 }
+    static func read(_ path: String, name: String) -> Record? {
+        var s = stat()
+        guard lstat(path, &s) == 0 else { return nil }
+        func nanos(_ t: timespec) -> Int64 { Int64(t.tv_sec) &* 1_000_000_000 &+ Int64(t.tv_nsec) }
+        return Record(name: name, device: s.st_dev, inode: s.st_ino, size: s.st_size,
+                      modified: nanos(s.st_mtimespec), changed: nanos(s.st_ctimespec),
+                      flags: s.st_flags, mode: s.st_mode, owner: s.st_uid, links: s.st_nlink)
+    }
+}
+
+enum Category: Int, CaseIterable {
+    case other, video, photo, sound, document, archive, code, application, disk, design, model, data, temp
+    var label: String {
+        ["種類不明のファイル","動画","写真・画像","音声","文書","圧縮ファイル","ソースコード",
+         "アプリの部品","ディスクイメージ","制作データ","AI モデル","データベース","一時ファイル"][rawValue]
+    }
+    static let lookup: [String:Category] = {
+        let groups: [(Category,String)] = [
+            (.video,"mov mp4 m4v avi mkv mpg mpeg webm mts m2ts 3gp braw r3d"),
+            (.photo,"jpg jpeg heic heif png gif tiff tif webp bmp raw dng cr2 cr3 nef arw raf orf avif svg"),
+            (.sound,"mp3 aac m4a wav flac aiff aif caf ogg opus alac"),
+            (.document,"pdf txt rtf doc docx xls xlsx ppt pptx pages numbers key csv md epub"),
+            (.archive,"zip rar 7z tar gz tgz bz2 xz zst"),(.code,"swift c m mm cpp h rs js py go java ts css html json xml rb sh"),
+            (.application,"app dylib framework plist bundle pkg kext xpc plugin appex"),
+            (.disk,"dmg iso sparseimage sparsebundle vmdk qcow2"),
+            (.design,"psd ai indd blend prproj drp aep sketch fig fcpbundle logicx"),
+            (.model,"gguf onnx pt safetensors mlmodel"),(.data,"db sqlite sqlite3 sql mbox"),
+            (.temp,"tmp temp partial download crdownload")]
+        var result: [String:Category] = [:]
+        for (category, text) in groups { for ext in text.split(separator:" ") { result[String(ext)] = category } }
+        return result
+    }()
+}
+
+enum Area {
+    case ordinary, system, apps, library, cloud, hidden, cache, archive
+    static let packages: Set<String> = ["app","photoslibrary","photolibrary","musiclibrary","bundle","framework","xcodeproj","xcworkspace","sparsebundle","backupdb","fcpbundle","logicx","pages","numbers","key","rtfd","plugin","kext","appex","xpc","playground","xcodeproj","band","imovielibrary","mailbox"]
+    static let cloudRoots = ["icloud drive","dropbox","google drive","モバイルドキュメント","mobile documents","cloudstorage","onedrive"]
+    static let protectedRoots = ["desktop","documents","pictures","movies","downloads","music","public","sites","applications","library"]
+    static func classify(_ path: String, _ name: String, _ parent: Area) -> Area {
+        if [.cloud,.apps,.system,.hidden,.archive].contains(parent) { return parent }
+        let lower = name.lowercased()
+        if lower.hasPrefix(".") || ["node_modules","__pycache__"].contains(lower) { return .hidden }
+        if cloudRoots.contains(lower) || lower.hasPrefix("onedrive - ") || lower.hasPrefix("dropbox (") { return .cloud }
+        if parent == .library && path == home + "/Library/Caches" { return .cache }
+        if parent == .library || parent == .cache { return parent }
+        if lower == "library" { return .library }
+        if lower == "applications" || packages.contains((lower as NSString).pathExtension) { return .apps }
+        if ["backups.backupdb","backup","backups"].contains(lower) { return .archive }
+        if ["/System","/private","/usr","/bin","/sbin","/opt","/cores"].contains(path) { return .system }
+        return .ordinary
+    }
+    static func forRoot(_ path: String) -> Area {
+        var area = Area.ordinary, partial = ""
+        for part in path.split(separator:"/") {
+            partial += "/" + part
+            area = classify(partial,String(part),area)
+        }
+        return area
+    }
+}
+
+final class Item {
+    let record: Record
+    let id: Int, parent: Int
+    let area: Area
+    var children = [Int]()
+    var bytes: Int64 = 0
+    var count = 0
+    var category = Category.other
+    var share = 0
+    var incomplete = false, protected = false, guarded = false, candidate = false
+    var canStage: Bool { parent >= 0 && !incomplete && !protected && !guarded }
+    var kind: String { canStage ? (candidate ? "safe":"review") : "protect" }
+    init(_ r: Record, _ id: Int, _ parent: Int, _ area: Area) {
+        record=r; self.id=id; self.parent=parent; self.area=area
+    }
+    var caption: (String,String) {
+        if candidate { return ("30日以上前の一時ファイル","キャッシュ内にある古い一時ファイルです。使用中でないか確認してください。") }
+        switch area {
+        case .system: return ("macOS のシステム領域","起動や動作に必要なファイルが含まれます。")
+        case .apps: return ("アプリとパッケージ","アプリ本体やライブラリが含まれます。対応するアプリや Finder で管理してください。")
+        case .library: return ("設定やアプリの保存データ","設定やメールなどを失う可能性があります。アプリ側で管理してください。")
+        case .cache: return ("アプリのキャッシュ","アプリが使用している可能性があるため、保護しています。")
+        case .archive: return ("バックアップ","復元に必要な可能性があります。")
+        case .cloud: return ("クラウドと同期するデータ","ほかの端末にも変更が反映される可能性があるため保護しています。")
+        case .hidden: return ("非表示の項目・開発環境","設定や作業履歴、依存ファイルを含む可能性があります。")
+        case .ordinary: break
+        }
+        let tip = !record.directory ? category.label : count == 0 ? (incomplete ? "一部を読み取れないフォルダ" : "ファイルのないフォルダ") :
+            share >= 50 && category != .other ? "\(category.label)が容量の\(share)%" : "複数の形式または不明な用途"
+        if incomplete { return (tip,"読み取れない項目、リンク、または未取得の項目を含むため、フォルダ全体は保護しています。") }
+        if guarded { return (tip,"保護された項目を含みます。中身を個別に確認してください。") }
+        if protected { return (tip,"スキャンの起点や標準フォルダ、ホーム外の項目、書き込み不可の項目は保護しています。") }
+        let note: String
+        switch category {
+        case .photo,.video,.sound,.design: note="編集素材や原本の可能性があります。バックアップと参照先を確認してください。"
+        case .archive,.disk: note="展開済みか、再取得や復元に必要なデータを含まないか確認してください。"
+        case .code,.data,.model: note="開発やアプリで使用している可能性があります。参照元を確認してください。"
+        default: note="必要なデータが含まれていないか、内容とバックアップを確認してください。"
+        }
+        return (tip,note)
+    }
+}
+
+final class Scan {
+    let root: String
+    let token=UUID().uuidString
+    let stop: StopFlag
+    var items=[Item](), candidates=[Int]()
+    var skipped=0, reused=0
+    private var processed: Int64=0
+    private let start=ProcessInfo.processInfo.systemUptime
+    private var last: Double=0
+    private let cutoff=Int64(Date().addingTimeInterval(-30*86400).timeIntervalSince1970)*1_000_000_000
+    var cache: ListingCache?
+    var progress: ((Payload)->Void)?
+    private let homeDevice=Record.read(home,name:"")?.device
+    init(root: String, stop: StopFlag=StopFlag()) {
+        self.root=canonical(root); self.stop=stop
+    }
+    func path(_ id: Int) -> String {
+        var parts=[String](), i=id
+        while i > 0 { parts.append(items[i].record.name); i=items[i].parent }
+        return parts.reversed().reduce(root,childPath)
+    }
+    func build() throws {
+        try stop.check()
+        guard let info=Record.read(root,name:root == "/" ? "Macintosh HD" : (root as NSString).lastPathComponent),info.directory,!info.offline
+            else { throw Failure("フォルダを読み取れません。アクセス権を確認してください。") }
+        let top=Item(info,0,-1,Area.forRoot(root))
+        top.protected=true; items=[top]
+        _ = try walk(top,root,0,0,1)
+        try stop.check()
+        if top.incomplete && top.children.isEmpty { throw Failure("このフォルダを読み取れません。別のフォルダを選択してください。") }
+        candidates.sort(by:larger)
+        progress=nil
+    }
+    func larger(_ a: Int, _ b: Int) -> Bool {
+        let x=items[a],y=items[b]
+        if x.bytes != y.bytes { return x.bytes > y.bytes }
+        return x.record.name.utf8.lexicographicallyPrecedes(y.record.name.utf8)
+    }
+    private func skip(_ node: Item) { skipped += 1; node.incomplete=true }
+    private func notify(_ fraction: Double) {
+        let now=ProcessInfo.processInfo.systemUptime
+        if now-last < 0.20 { return }
+        last=now
+        let elapsed=now-start
+        var estimated: Any=NSNull()
+        if elapsed>1 && fraction>0.01 && fraction<1 {
+            estimated=Int(min(604800,max(1,elapsed*(1-fraction)/fraction)))
+        }
+        progress?(["type":"progress","count":items.count-1,"bytes":processed,"seconds":estimated])
+    }
+    private func walk(_ dir: Item,_ path: String,_ depth: Int,_ base: Double,_ span: Double) throws -> [Int64] {
+        try stop.check()
+        var sizes=[Int64](repeating:0,count:Category.allCases.count)
+        guard depth<160 && path.utf8.count<1018,
+              let live=Record.read(path,name:dir.record.name),live.directory,!live.offline,
+              live.device==dir.record.device,live.inode==dir.record.inode else { skip(dir); return sizes }
+        var listing=[Record]()
+        if let saved=cache?.listing(path,live) {
+            listing=saved; reused += 1
+        } else {
+            let names: [String]
+            do { names=try fm.contentsOfDirectory(atPath:path) } catch { skip(dir); return sizes }
+            for name in names {
+                try stop.check()
+                let p=childPath(path,name)
+                if ["/dev","/Volumes","/System/Volumes","/net","/home","/automount"].contains(p) || name==".Trash" || name==".Trashes" ||
+                    name.unicodeScalars.contains(where:{ (0x202a...0x202e).contains($0.value) || (0x2066...0x2069).contains($0.value) }) {
+                    skip(dir); continue
+                }
+                guard let r=Record.read(p,name:name), (r.directory || r.file), !r.offline,
+                      r.device==dir.record.device || path=="/" else { skip(dir); continue }
+                listing.append(r)
+            }
+            if !dir.incomplete { cache?.remember(path,live,listing) }
+        }
+        let part=span/Double(max(1,listing.count))
+        for (position,r) in listing.enumerated() {
+            try stop.check()
+            let p=childPath(path,r.name)
+            let fraction=base+part*Double(position)
+            if items.count % 64 == 0 { notify(fraction) }
+            let id=items.count
+            let area=Area.classify(p,r.name,dir.area)
+            let node=Item(r,id,dir.id,area)
+            let allowed=within(p,home) && p != home && r.device==homeDevice && !r.locked
+            let special=(path==home && Area.protectedRoots.contains(r.name.lowercased()))
+            let ext=(r.name as NSString).pathExtension.lowercased()
+            node.candidate=allowed && !r.directory && area == .cache && ["tmp","temp"].contains(ext) && r.size>0 && r.modified>0 && r.modified<cutoff && r.links==1
+            node.protected = !allowed || special || (area != .ordinary && !node.candidate) ||
+                (!r.directory && (r.links>1 || ["pem","p12","mobileprovision","dylib","keychain-db","cer"].contains(ext)))
+            dir.children.append(id); items.append(node)
+            if r.directory {
+                let sub=try walk(node,p,depth+1,fraction,part)
+                for i in sizes.indices { sizes[i]+=sub[i] }
+            } else {
+                node.category=Category.lookup[ext] ?? .other
+                node.bytes=max(0,r.size); node.count=1
+                sizes[node.category.rawValue]+=node.bytes
+                processed+=node.bytes
+                if node.candidate && node.canStage { candidates.append(id) }
+            }
+            dir.count+=node.count; dir.bytes+=node.bytes
+            dir.incomplete = dir.incomplete || node.incomplete
+            dir.guarded = dir.guarded || !node.canStage
+        }
+        if dir.bytes>0,let high=sizes.max(),let pos=sizes.firstIndex(of:high) {
+            dir.category=Category(rawValue:pos) ?? .other
+            dir.share=Int((Double(high)*100/Double(dir.bytes)).rounded())
+        }
+        dir.children.sort(by:larger)
+        return sizes
+    }
+}

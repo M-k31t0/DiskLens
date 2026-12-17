@@ -1,0 +1,24 @@
+name: macOS
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, macos]
+    paths:
+      - 'macos/**'
+      - 'src/app.js'
+      - 'src/index.html'
+      - 'src/styles.css'
+      - 'src/UpdatePackage.cs'
+      - '.github/workflows/macos.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check native scan and cache code
+        run: xcrun swiftc -swift-version 5 -target arm64-apple-macos13.0 -typecheck macos/Sources/*.swift

@@ -16,6 +16,9 @@ LastScan.bin
 /*.zip
 /*.msi
 /*.msi.sig
+/*.dmg
+/*.dmg.sig
+.DS_Store
 *.wixpdb
 *.wixobj
 /*.sha256
