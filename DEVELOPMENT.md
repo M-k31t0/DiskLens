@@ -1,5 +1,23 @@
 # DiskLens 開発メモ
 
+## Mac 版
+
+macOS 15 と Xcode 16.4 のツールチェーン、Python 3 で確認しています。リポジトリのルートから `bash macos/build.sh --test` を実行すると、arm64 と x86_64 のコードを含む macOS 13 以降向けのアプリを作り、テスト後に `build/DiskLens-macOS-universal.dmg` と SHA-256 を生成します。画面テストにはログイン済みのデスクトップが必要です。ビルドのみの場合は `--test` を省略できます。
+
+- `macos/Sources` が AppKit、WebKit、スキャン、保護判定、FSEvents、Finder、ゴミ箱、アップデートを担当します。`macos/resources.py` が Windows と共通の HTML、CSS、JavaScript と更新用公開鍵をアプリに同梱します。
+- `macos/Tests.swift` が一時フォルダに作ったサンプルでスキャン結果、移動前の再確認、暗号化キャッシュ、公開鍵、実際の WebKit 上のクリック操作などを確認します。GitHub Actions では Appleシリコンと Intel の両方でテストし、Appleシリコン環境で作った共通 DMG を保存します。DMG はマウント後にコード署名と両方のアーキテクチャを確認します。アプリにはアドホック署名が付きます。Developer ID 署名と公証は含みません。
+
+正式版は Windows と同じタグで配布します。`macos/Info.plist` の表示バージョンをタグの数値と一致させ、ビルド番号も更新します。リリースコミットの両ジョブが成功したら、Windows の署名環境で次のように処理します。`$run` には確認済みの Actions 実行 ID を設定します。
+
+```powershell
+gh run download $run -n DiskLens-macOS -D "build/mac-$run"
+./macos/sign.ps1 -Directory "build/mac-$run"
+```
+
+スクリプトはチェックサムと DMG の末尾を確認し、Windows と同じ更新鍵で `DiskLens-macOS-universal.dmg`、タグ、SHA-256 を改行区切りで署名します。DMG、同名の `.sha256` と `.sig` を Windows 用ファイルと一緒に GitHub Releases のドラフトに添付し、各ファイルのハッシュを確認して公開します。更新先は両 OS とも最新の正式リリースです。
+
+## Windows 版
+
 ソースからのビルドには Windows x64、.NET Framework 4.8、PowerShell、Microsoft Edge WebView2 Runtime が必要です。PowerShell 7 で動作を確認しています。
 
 - .\build.ps1 で app フォルダーに実行ファイルと依存ファイルを出力します。初回は NuGet の Microsoft.Web.WebView2 1.0.4402.50 をハッシュ検証して展開します。HTML、CSS、JavaScript は EXE 内のリソースです。
