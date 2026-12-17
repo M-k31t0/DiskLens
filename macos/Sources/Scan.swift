@@ -45,7 +45,7 @@ struct Record: Codable, Equatable {
     var directory: Bool { (mode & 0o170000) == 0o040000 }
     var file: Bool { (mode & 0o170000) == 0o100000 }
     var offline: Bool { (flags & 0x40000000) != 0 || name.hasSuffix(".icloud") }
-    var locked: Bool { owner != getuid() || mode & 0o200 == 0 || (flags & 0x00028002) != 0 }
+    var locked: Bool { owner != getuid() || mode & 0o200 == 0 || (flags & 0x00068006) != 0 }
     static func read(_ path: String, name: String) -> Record? {
         var s = stat()
         guard lstat(path, &s) == 0 else { return nil }
@@ -82,7 +82,7 @@ enum Category: Int, CaseIterable {
 
 enum Area {
     case ordinary, system, apps, library, cloud, hidden, cache, archive
-    static let packages: Set<String> = ["app","photoslibrary","photolibrary","musiclibrary","bundle","framework","xcodeproj","xcworkspace","sparsebundle","backupdb","fcpbundle","logicx","pages","numbers","key","rtfd","plugin","kext","appex","xpc","playground","xcodeproj","band","imovielibrary","mailbox"]
+    static let packages: Set<String> = ["app","photoslibrary","photolibrary","musiclibrary","bundle","framework","xcodeproj","xcworkspace","sparsebundle","backupdb","fcpbundle","logicx","pages","numbers","key","rtfd","plugin","kext","appex","xpc","playground","band","imovielibrary","mailbox"]
     static let cloudRoots = ["icloud drive","dropbox","google drive","モバイルドキュメント","mobile documents","cloudstorage","onedrive"]
     static let protectedRoots = ["desktop","documents","pictures","movies","downloads","music","public","sites","applications","library"]
     static func classify(_ path: String, _ name: String, _ parent: Area) -> Area {
@@ -90,10 +90,10 @@ enum Area {
         let lower = name.lowercased()
         if lower.hasPrefix(".") || ["node_modules","__pycache__"].contains(lower) { return .hidden }
         if cloudRoots.contains(lower) || lower.hasPrefix("onedrive - ") || lower.hasPrefix("dropbox (") { return .cloud }
+        if lower == "applications" || packages.contains((lower as NSString).pathExtension) { return .apps }
         if parent == .library && path == home + "/Library/Caches" { return .cache }
         if parent == .library || parent == .cache { return parent }
         if lower == "library" { return .library }
-        if lower == "applications" || packages.contains((lower as NSString).pathExtension) { return .apps }
         if ["backups.backupdb","backup","backups"].contains(lower) { return .archive }
         if ["/System","/private","/usr","/bin","/sbin","/opt","/cores"].contains(path) { return .system }
         return .ordinary
@@ -219,7 +219,8 @@ final class Scan: @unchecked Sendable {
                 try stop.check()
                 let p=childPath(path,name)
                 if ["/dev","/Volumes","/System/Volumes","/net","/home","/automount"].contains(p) || name==".Trash" || name==".Trashes" ||
-                    name.unicodeScalars.contains(where:{ (0x202a...0x202e).contains($0.value) || (0x2066...0x2069).contains($0.value) }) {
+                    name.unicodeScalars.contains(where:{ CharacterSet.controlCharacters.contains($0) || CharacterSet.newlines.contains($0) ||
+                        (0x202a...0x202e).contains($0.value) || (0x2066...0x2069).contains($0.value) }) {
                     skip(dir); continue
                 }
                 guard let r=Record.read(p,name:name), (r.directory || r.file), !r.offline,

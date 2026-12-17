@@ -53,12 +53,19 @@ struct MacChecks {
         try expect(photo.category == .video && photo.canStage,"local captions and review status")
         let locked=before.items.first{$0.record.name=="編集ツール.app"}!
         try expect(locked.kind=="protect" && !locked.canStage,"application bundle protection")
+        try expect(Area.forRoot(home+"/Pictures/Family.photoslibrary/originals") == .apps &&
+            Area.forRoot(home+"/Library/CloudStorage/Shared") == .cloud &&
+            Area.forRoot(home+"/Library/Caches/demo") == .cache,"photo library, cloud sync and local cache classification")
         let model=Browser(before)
         try model.toggle(photo.id)
         do {try model.toggle(photo.parent)}catch{}
         try expect(model.staged==[photo.id],"parent and child cannot be staged together")
+        _=try before.verifiedURL(photo.parent,check:StopFlag())
         let dataPath=root+"/街並み/朝の散歩.mov"
         try put(dataPath,2500067)
+        var blocked=false
+        do {_=try before.verifiedURL(photo.parent,check:StopFlag())}catch{blocked=true}
+        try expect(blocked,"modification in a subfolder blocks Trash")
         Thread.sleep(forTimeInterval:0.65)
         let after=Scan(root:root)
         after.cache=ListingCache(root,file,key,"boot",false)
@@ -73,6 +80,13 @@ struct MacChecks {
         return root
     }
     @MainActor static func checkUI(_ app: AppController) async throws {
+        // Public signature from the v0.6.0 Windows release. Verify the shared
+        // signing key, then check that the exact same signature fails on a DMG.
+        let digest="e23afeaee14201e6e9f6dec91a48914521a975a026e7fb589a20b91e9299b7c9"
+        let signature=Data(base64Encoded:"K0qAeRtVdW6w1DUzeIJ6JDLLY+tG+e3JYvdHcryln/FaGeo3j9wIGcyyVpFKDizMT4pqjXfti7usgEWLI8hoLNIIkbnw7fCA0Ls+GX/NJBLVea5CbLQTN+0uYsEeTUL9LCSjiOnJG1nBR09o/+Lzblv9dS/yzFa9DeQtVSn/3/KHuJcTHWhMz7ClICefz6b89tEoRaVH8bZZv3PqweNqdR0t2IH+1ShIxTNRudDM2D8n6jLgLnrxoGZ3Fq2UdOPyuuSH8QJ+BIWIMGkWplWpjzfy7+tcRXJ5WTPzFc0pomTowfHYsAls2IhVoKBm3NyPUhfmVs5TXIUcYu3Y0lbbQ2VL8l1Ufycbd5PcrVe3lgpzv93o1GmK2ehMoJq+ND7sM6akdWGOweI9XLQUrLXpaKUHwQ81iZ4n2gmS0xHtdqsL88thb0KxvBtGJZbBkRq5G6SdaDHU0+a80yh/yS9Kh5flmXFGxqIv+N0Em8bPoyWkzQLqTpBeVZs1bOfuSdfp")!
+        let payload=Data("DiskLens-Setup-x64.msi\nv0.6.0\n\(digest)\n".utf8)
+        try expect(MacUpdates.verify(payload,signature:signature) &&
+            !MacUpdates.authentic(version:"0.6.0",digest:digest,signature:signature),"pinned release key and platform binding")
         func js(_ code: String) async throws -> Any? {try await app.web.evaluateJavaScript(code)}
         func wait(_ code: String) async throws {
             for _ in 0..<100 {
@@ -94,6 +108,7 @@ struct MacChecks {
         }
         try await wait("document.querySelectorAll('.dl-label').length===6")
         try await wait("document.querySelectorAll('[data-sector]').length===6")
+        app.send(["type":"update","status":"current","current":"0.6.0","latest":"","installed":true,"percent":0,"bytes":0,"text":""])
         try await shot("mac-chart")
         try await click(".dl-view")
         try await wait("document.querySelectorAll('.dl-row').length===6 && document.querySelector('.dl-row .dl-protect')")
@@ -111,6 +126,13 @@ struct MacChecks {
         try await wait("document.querySelector('.dl-parent') && document.querySelector('.dl-address').textContent.includes('/')")
         try await click(".dl-parent")
         try await wait("document.querySelectorAll('.dl-label').length===6")
+        app.send(["type":"update","status":"available","current":"0.6.0","latest":"0.7.0","installed":true,"percent":0,"bytes":500000,"text":""])
+        try await wait("document.querySelector('.dl-update.dl-new')")
+        app.updatePanel()
+        try await wait("document.querySelector('#dl-updates').open && document.querySelector('#dl-update-go').textContent==='ダウンロード' && document.querySelector('#dl-update-message').textContent.includes('ディスクイメージ')")
+        try await click("#dl-update-later")
+        try await wait("!document.querySelector('#dl-updates').open")
+        try expect(true,"Mac update notice and dismissal")
         try expect(try await js("document.documentElement.scrollWidth<=innerWidth+1") as? Bool == true,"macOS WebKit chart, inspector, basket, navigation")
     }
     @MainActor static func main(){

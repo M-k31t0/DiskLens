@@ -99,11 +99,13 @@ private final class Redirects: NSObject, URLSessionTaskDelegate {
         }
     }
     static func authentic(version:String,digest:String,signature:Data)->Bool {
+        verify(Data("\(asset)\nv\(version)\n\(digest)\n".utf8),signature:signature)
+    }
+    static func verify(_ payload:Data,signature:Data)->Bool {
         let options: [CFString:Any]=[kSecAttrKeyType:kSecAttrKeyTypeRSA,kSecAttrKeyClass:kSecAttrKeyClassPublic]
         guard let file=Bundle.main.url(forResource:"update-key",withExtension:"der"),
               let der=try? Data(contentsOf:file),
               let key=SecKeyCreateWithData(der as CFData,options as CFDictionary,nil) else {return false}
-        let payload=Data("\(asset)\nv\(version)\n\(digest)\n".utf8)
         return SecKeyVerifySignature(key,.rsaSignatureMessagePKCS1v15SHA256,payload as CFData,signature as CFData,nil)
     }
     func cancel(){job?.cancel()}
