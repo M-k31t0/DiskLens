@@ -1,0 +1,19 @@
+# Local builds, dependencies, test captures and runtime files
+/app/
+/build/
+/.vs/
+/bin/
+/obj/
+*.user
+*.log
+*.tmp
+*.bak
+*.pending
+*.pdb
+LastScan.bin
+
+# Distribution archives and local previews
+/*.zip
+/*.sha256
+/DiskLens-*-preview.png
+/DiskLens-*-motion.mp4
