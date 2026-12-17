@@ -20,5 +20,21 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Check native scan and cache code
-        run: xcrun swiftc -swift-version 5 -target arm64-apple-macos13.0 -typecheck macos/Sources/*.swift
+      - name: Build and test the universal Mac app
+        run: bash macos/build.sh --test
+      - name: Upload verified disk image
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: DiskLens-macOS
+          if-no-files-found: error
+          path: |
+            build/DiskLens-macOS-universal.dmg
+            build/DiskLens-macOS-universal.dmg.sha256
+      - name: Upload sample screens
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: DiskLens-macOS-preview
+          if-no-files-found: ignore
+          path: build/mac-*.png
+          retention-days: 3

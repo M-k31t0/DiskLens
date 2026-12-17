@@ -19,7 +19,7 @@ struct Failure: LocalizedError {
     init(_ reason: String) { self.reason = reason }
     var errorDescription: String? { reason }
 }
-final class StopFlag {
+final class StopFlag: @unchecked Sendable {
     private let lock = NSLock()
     private var stopped = false
     func cancel() { lock.lock(); stopped = true; lock.unlock() }
@@ -151,7 +151,9 @@ final class Item {
     }
 }
 
-final class Scan {
+// Only the serial scan worker mutates the tree. From publication until the
+// next scan the UI and pre-trash validator both use it as a read-only snapshot.
+final class Scan: @unchecked Sendable {
     let root: String
     let token=UUID().uuidString
     let stop: StopFlag

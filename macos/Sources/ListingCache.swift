@@ -2,6 +2,7 @@ import Foundation
 import CoreServices
 import CryptoKit
 import Security
+import LocalAuthentication
 
 private final class History {
     let done = DispatchSemaphore(value:0)
@@ -73,7 +74,9 @@ final class ListingCache {
             kSecAttrAccount as String:"scan-cache-v1"]
         var query=id, stored: CFTypeRef?
         query[kSecReturnData as String]=true
-        query[kSecUseAuthenticationUI as String]=kSecUseAuthenticationUIFail
+        let context=LAContext()
+        context.interactionNotAllowed=true
+        query[kSecUseAuthenticationContext as String]=context
         let result=SecItemCopyMatching(query as CFDictionary,&stored)
         if result==errSecSuccess,let bytes=stored as? Data,bytes.count==32 {return SymmetricKey(data:bytes)}
         guard result==errSecItemNotFound else {return nil}

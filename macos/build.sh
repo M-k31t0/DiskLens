@@ -1,0 +1,44 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+mkdir -p build
+work=$(mktemp -d "$PWD/build/mac.XXXXXXXX")
+app="$work/DiskLens.app"
+resources="$app/Contents/Resources"
+bin="$app/Contents/MacOS/DiskLens"
+mkdir -p "$resources" "$app/Contents/MacOS" "$work/DiskLens.iconset"
+cp macos/Info.plist "$app/Contents/Info.plist"
+plutil -lint "$app/Contents/Info.plist"
+python3 macos/resources.py "$resources"
+xcrun swift macos/icon.swift "$work/DiskLens.iconset"
+iconutil -c icns "$work/DiskLens.iconset" -o "$resources/DiskLens.icns"
+flags=(-swift-version 5 -parse-as-library -framework AppKit -framework WebKit -framework CoreServices -framework Security -framework LocalAuthentication)
+for arch in arm64 x86_64; do
+  xcrun swiftc "${flags[@]}" -target "$arch-apple-macos13.0" -O -whole-module-optimization macos/Sources/*.swift -o "$work/DiskLens-$arch"
+done
+lipo -create "$work/DiskLens-arm64" "$work/DiskLens-x86_64" -output "$bin"
+lipo -verify_arch arm64 x86_64 "$bin"
+lipo -info "$bin"
+codesign --force --sign - --timestamp=none --options runtime "$app"
+codesign --verify --deep --strict --verbose=2 "$app"
+if [[ "${1:-}" == "--test" ]]; then
+  checks="$work/Checks.app"
+  ditto "$app" "$checks"
+  xcrun swiftc "${flags[@]}" -D TESTING macos/Sources/*.swift macos/Tests.swift -o "$checks/Contents/MacOS/DiskLens"
+  codesign --force --sign - --timestamp=none "$checks"
+  "$checks/Contents/MacOS/DiskLens"
+fi
+mkdir "$work/volume"
+ditto "$app" "$work/volume/DiskLens.app"
+ln -s /Applications "$work/volume/Applications"
+dmg="$PWD/build/DiskLens-macOS-universal.dmg"
+hdiutil create -quiet -ov -volname DiskLens -srcfolder "$work/volume" -fs HFS+ -format UDZO "$dmg"
+hdiutil verify "$dmg"
+mkdir "$work/mount"
+hdiutil attach -readonly -nobrowse -mountpoint "$work/mount" "$dmg"
+trap 'hdiutil detach "$work/mount" -quiet' EXIT
+codesign --verify --deep --strict "$work/mount/DiskLens.app"
+test "$(readlink "$work/mount/Applications")" = "/Applications"
+lipo -verify_arch arm64 x86_64 "$work/mount/DiskLens.app/Contents/MacOS/DiskLens"
+cd build
+shasum -a 256 DiskLens-macOS-universal.dmg | tee DiskLens-macOS-universal.dmg.sha256

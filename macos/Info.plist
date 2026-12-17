@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key><string>DiskLens</string>
+    <key>CFBundleDisplayName</key><string>DiskLens</string>
+    <key>CFBundleIdentifier</key><string>io.github.M-k31t0.DiskLens</string>
+    <key>CFBundleExecutable</key><string>DiskLens</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleShortVersionString</key><string>0.6.0</string>
+    <key>CFBundleVersion</key><string>600</string>
+    <key>CFBundleDevelopmentRegion</key><string>ja</string>
+    <key>CFBundleIconFile</key><string>DiskLens.icns</string>
+    <key>LSMinimumSystemVersion</key><string>13.0</string>
+    <key>LSFileQuarantineEnabled</key><true/>
+    <key>NSHighResolutionCapable</key><true/>
+    <key>NSPrincipalClass</key><string>NSApplication</string>
+    <key>NSDesktopFolderUsageDescription</key><string>デスクトップのファイルの容量を集計し、選択した項目を整理するために使います。</string>
+    <key>NSDocumentsFolderUsageDescription</key><string>書類フォルダの容量を集計し、選択した項目を整理するために使います。</string>
+    <key>NSDownloadsFolderUsageDescription</key><string>ダウンロードしたファイルの容量を集計し、選択した項目を整理するために使います。</string>
+    <key>NSRemovableVolumesUsageDescription</key><string>選択した外付けボリュームの使用量を確認するために使います。</string>
+</dict>
+</plist>
