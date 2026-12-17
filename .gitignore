@@ -14,6 +14,9 @@ LastScan.bin
 
 # Distribution archives and local previews
 /*.zip
+/*.msi
+*.wixpdb
+*.wixobj
 /*.sha256
 /DiskLens-*-preview.png
 /DiskLens-*-motion.mp4

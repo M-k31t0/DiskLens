@@ -12,3 +12,11 @@
 - .\build.ps1 -Tests は再起動テストの build\Restart.exe も生成します。PowerShell で $tag = [Guid]::NewGuid().ToString('N') を実行し、.\build\Restart.exe $tag first と .\build\Restart.exe $tag again を順に実行します。テスト専用の一時フォルダー内でファイルを変更し、起動時の集計と強制全件スキャンを比較します。結果は build\restart.log に記録します。
 - ZIP の再作成には .\package.ps1 を使います。起動中のアプリに触れずに配布物を作る場合は .\package.ps1 -Stage で build\stage に出力します。
 - tests\Speed.cs は、旧版 0.1.0 の EXE を比較用に用意した場合のベンチマークです。実行時に旧版のパスを第1引数として渡します。新旧の集計エンジンを同じ一時データで比較し、追加の更新検知テストを行います。
+
+## Windows インストーラ
+
+PowerShell 7 で `./installer.ps1` を実行すると、`build/stage` で本体をビルドし、リポジトリ直下に `DiskLens-Setup-x64.msi` と `.msi.sha256` を出力します。初回は WiX Toolset 3.14.1 のバイナリを GitHub の公式リリースから取得し、SHA-256 を確認して `build` 内に展開します。
+
+既存の ZIP 版と同一のバイナリを使う場合は、そのリリースの `app` と `build/DiskLens.ico` を用意し、`./installer.ps1 -FromApp` を実行します。配布する MSI のバージョンは EXE のファイルバージョンから取得します。
+
+セットアップの定義は `installer/DiskLens.wxs` です。現在のユーザーだけを対象とし、スタートメニューにショートカットを作成します。無人インストール時にデスクトップにも追加する場合は `DESKTOPSHORTCUT=1` を指定します。更新時も UpgradeCode と各コンポーネントの GUID を維持してください。スキャンキャッシュと WebView2 のユーザーデータは MSI の削除対象に含めていません。

@@ -2,17 +2,19 @@
 
 Windows のディスク使用量を円グラフで表示します。大きなフォルダーをたどり、ファイルの用途と削除の目安を確認しながら整理できます。
 
-**[Windows x64 版をダウンロード（ZIP）](https://github.com/M-k31t0/DiskLens/releases/latest/download/DiskLens-Windows-x64.zip)**　·　[リリース一覧](https://github.com/M-k31t0/DiskLens/releases)　·　[使い方](USAGE.md)
+**[Windows x64 インストーラをダウンロード（MSI）](https://github.com/M-k31t0/DiskLens/releases/latest/download/DiskLens-Setup-x64.msi)**　·　[ポータブル版（ZIP）](https://github.com/M-k31t0/DiskLens/releases/latest/download/DiskLens-Windows-x64.zip)　·　[リリース一覧](https://github.com/M-k31t0/DiskLens/releases)
 
 ![サンプルデータを使った DiskLens の画面。映像や写真など、フォルダーごとの使用量を円グラフで比較できます。](docs/preview.png)
 
-## 起動方法
+## インストールと起動
 
-1. `DiskLens-Windows-x64.zip` をダウンロードして、すべて展開します。
-2. DLL を同じフォルダーに置いたまま `DiskLens.exe` を開きます。インストールは不要です。
-3. 初回は Windows のあるドライブを自動でスキャンします。別の場所を選ぶには、Esc で止めてから左上のドライブ名か右上のフォルダーアイコンを押します。
+1. `DiskLens-Setup-x64.msi` を開きます。
+2. デスクトップにもアイコンを置く場合はチェックを入れ、「インストール」を押します。
+3. スタートメニューかデスクトップから **DiskLens** を起動します。初回は Windows のあるドライブを自動でスキャンします。Esc で中止できます。
 
-Windows 10 / 11 x64、.NET Framework 4.8 以降、Microsoft Edge WebView2 Runtime が必要です。実行ファイルは未署名です。ダウンロードした ZIP の SHA-256 はリリースページで確認できます。
+アプリと必要な DLL はユーザー専用のフォルダーにインストールされます。アンインストールは Windows の「設定」→「アプリ」から行えます。インストールせずに使う場合はポータブル版の ZIP をすべて展開して、`DiskLens.exe` を開いてください。
+
+Windows 10 / 11 x64、.NET Framework 4.8 以降、Microsoft Edge WebView2 Runtime が必要です。インストーラと実行ファイルは未署名です。ダウンロードしたファイルの SHA-256 はリリースページで確認できます。
 
 ## できること
 

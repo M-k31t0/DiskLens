@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*" Name="DiskLens" Manufacturer="M-k31t0" Language="1041" Codepage="932"
+           Version="$(var.Version)" UpgradeCode="DAAFDDBE-F790-47D7-96D9-DFB22C371F3D">
+    <Package InstallerVersion="500" Compressed="yes" InstallScope="perUser"
+             InstallPrivileges="limited" SummaryCodepage="932" Description="DiskLens セットアップ"/>
+    <MajorUpgrade AllowSameVersionUpgrades="yes" Schedule="afterInstallInitialize"
+                  DowngradeErrorMessage="新しいバージョンの DiskLens が既にインストールされています。"/>
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high"/>
+    <Icon Id="DiskLens.exe" SourceFile="$(var.Icon)"/>
+    <Property Id="ARPPRODUCTICON" Value="DiskLens.exe"/>
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/M-k31t0/DiskLens"/>
+    <Property Id="ARPHELPLINK" Value="https://github.com/M-k31t0/DiskLens/blob/main/USAGE.md"/>
+    <Property Id="ARPNOMODIFY" Value="1"/>
+    <Property Id="DESKTOPSHORTCUT" Secure="yes">
+      <RegistrySearch Id="PreviousDesktop" Root="HKCU" Key="Software\DiskLens\Setup"
+                      Name="Desktop" Type="raw" Win64="yes"/>
+    </Property>
+    <Property Id="NETRELEASE">
+      <RegistrySearch Id="Framework" Root="HKLM" Key="SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full"
+                      Name="Release" Type="raw" Win64="yes"/>
+    </Property>
+    <Condition Message="DiskLens の実行には .NET Framework 4.8 以降が必要です。">
+      Installed OR NETRELEASE &gt;= "#528040"
+    </Condition>
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="LocalAppDataFolder">
+        <Directory Id="AppHome" Name="DiskLens">
+          <Directory Id="INSTALLFOLDER" Name="App">
+            <Component Id="Application" Guid="B301A8C0-080C-49D0-91FC-760573FCAA42" Win64="yes">
+              <RegistryValue Root="HKCU" Key="Software\DiskLens\Setup" Name="Version" Value="[ProductVersion]" Type="string" KeyPath="yes"/>
+              <File Id="DiskLensApp" Source="$(var.Payload)\DiskLens.exe" Checksum="yes"/>
+              <File Id="CoreDLL" Source="$(var.Payload)\Microsoft.Web.WebView2.Core.dll"/>
+              <File Id="WinFormsDLL" Source="$(var.Payload)\Microsoft.Web.WebView2.WinForms.dll"/>
+              <File Id="WebViewLoader" Source="$(var.Payload)\WebView2Loader.dll"/>
+              <File Id="WebViewLicense" Source="$(var.Payload)\LICENSE.txt"/>
+              <File Id="WebViewNotice" Source="$(var.Payload)\NOTICE.txt"/>
+              <File Id="Readme" Name="README.md" Source="USAGE.md"/>
+              <RemoveFolder Id="RemoveAppDir" On="uninstall"/>
+              <RemoveFolder Id="RemoveEmptyHome" Directory="AppHome" On="uninstall"/>
+            </Component>
+          </Directory>
+        </Directory>
+      </Directory>
+      <Directory Id="ProgramMenuFolder">
+        <Component Id="StartLink" Guid="1CA8079A-7CDF-49AE-B8C4-F4697464D9C4" Win64="yes">
+          <RegistryValue Root="HKCU" Key="Software\DiskLens\Setup" Name="StartMenu" Value="1" Type="string" KeyPath="yes"/>
+          <Shortcut Id="StartShortcut" Name="DiskLens" Target="[INSTALLFOLDER]DiskLens.exe" Icon="DiskLens.exe"
+                    WorkingDirectory="INSTALLFOLDER" Description="ディスクの使用量を確認してファイルを整理"/>
+        </Component>
+      </Directory>
+      <Directory Id="DesktopFolder">
+        <Component Id="DesktopLink" Guid="A4020E82-B116-471B-9062-D4FC1C84D74D" Win64="yes">
+          <Condition>DESKTOPSHORTCUT = "1"</Condition>
+          <RegistryValue Root="HKCU" Key="Software\DiskLens\Setup" Name="Desktop" Value="1" Type="string" KeyPath="yes"/>
+          <Shortcut Id="DesktopShortcut" Name="DiskLens" Target="[INSTALLFOLDER]DiskLens.exe" Icon="DiskLens.exe"
+                    WorkingDirectory="INSTALLFOLDER" Description="ディスクの使用量を確認してファイルを整理"/>
+        </Component>
+      </Directory>
+    </Directory>
+    <Feature Id="DiskLens" Title="DiskLens" Level="1">
+      <ComponentRef Id="Application"/>
+      <ComponentRef Id="StartLink"/>
+      <ComponentRef Id="DesktopLink"/>
+    </Feature>
+
+    <Binary Id="SetupIcon" SourceFile="$(var.Icon)"/>
+    <UI>
+      <TextStyle Id="WixUI_Font_Normal" FaceName="Meiryo UI" Size="9"/>
+      <TextStyle Id="WixUI_Font_Bigger" FaceName="Meiryo UI" Size="12"/>
+      <TextStyle Id="WixUI_Font_Title" FaceName="Meiryo UI" Size="9" Bold="yes"/>
+      <TextStyle Id="AppTitle" FaceName="Segoe UI" Size="17" Bold="yes"/>
+      <Property Id="DefaultUIFont" Value="WixUI_Font_Normal"/>
+      <Property Id="WixUI_Mode" Value="Minimal"/>
+      <DialogRef Id="ErrorDlg"/>
+      <DialogRef Id="FatalError"/>
+      <DialogRef Id="UserExit"/>
+      <DialogRef Id="FilesInUse"/>
+      <DialogRef Id="MsiRMFilesInUse"/>
+      <DialogRef Id="PrepareDlg"/>
+      <DialogRef Id="ProgressDlg"/>
+      <DialogRef Id="ResumeDlg"/>
+      <Dialog Id="InstallDiskLens" Width="318" Height="178" Title="DiskLens セットアップ">
+        <Control Id="Logo" Type="Icon" X="18" Y="16" Width="38" Height="38" IconSize="48" Text="SetupIcon"/>
+        <Control Id="Title" Type="Text" X="64" Y="16" Width="232" Height="24" Transparent="yes" NoPrefix="yes" Text="{\AppTitle}DiskLens"/>
+        <Control Id="Version" Type="Text" X="65" Y="42" Width="230" Height="15" Text="バージョン [ProductVersion]  /  Windows x64"/>
+        <Control Id="Body" Type="Text" X="20" Y="66" Width="280" Height="33"
+                 Text="このユーザー用にインストールします。スタートメニューから起動すると、ディスクのスキャンが自動で始まります。"/>
+        <Control Id="Desktop" Type="CheckBox" X="20" Y="105" Width="280" Height="17"
+                 Property="DESKTOPSHORTCUT" CheckBoxValue="1" Text="デスクトップにもショートカットを作成"/>
+        <Control Id="Line" Type="Line" X="0" Y="134" Width="318" Height="1"/>
+        <Control Id="Install" Type="PushButton" X="141" Y="145" Width="81" Height="22" Default="yes" Text="インストール">
+          <Publish Event="EndDialog" Value="Return">1</Publish>
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="229" Y="145" Width="70" Height="22" Cancel="yes" Text="キャンセル">
+          <Publish Event="EndDialog" Value="Exit">1</Publish>
+        </Control>
+      </Dialog>
+      <InstallUISequence>
+        <Show Dialog="InstallDiskLens" Before="ProgressDlg">NOT Installed AND NOT RESUME</Show>
+      </InstallUISequence>
+      <Publish Dialog="MaintenanceWelcomeDlg" Control="Next" Event="NewDialog" Value="MaintenanceTypeDlg">1</Publish>
+      <Publish Dialog="MaintenanceTypeDlg" Control="Back" Event="NewDialog" Value="MaintenanceWelcomeDlg">1</Publish>
+      <Publish Dialog="MaintenanceTypeDlg" Control="RemoveButton" Event="NewDialog" Value="VerifyReadyDlg">1</Publish>
+      <Publish Dialog="MaintenanceTypeDlg" Control="RepairButton" Event="NewDialog" Value="VerifyReadyDlg">1</Publish>
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="MaintenanceTypeDlg">1</Publish>
+      <Publish Dialog="ExitDialog" Control="Finish" Event="EndDialog" Value="Return" Order="999">1</Publish>
+    </UI>
+    <UIRef Id="WixUI_Common"/>
+  </Product>
+</Wix>
