@@ -243,7 +243,7 @@ namespace DiskLens {
             await Wait("document.querySelectorAll('.dl-row').length===6");
             string captions="[...document.querySelectorAll('.dl-row .dl-caption')].map(el=>el.textContent)";
             Log(await JS(captions));
-            Require(await JS(captions+".join('|')==='RAW写真と現像設定|画面のスクリーンショット|Premiere Pro の編集プロジェクト|映像と音声の素材|マイクで録音した音声|表計算シートと集計表'")=="true","folder captions in WebView include a small project file and nested media");
+            Require(await JS(captions+".join('|')==='RAW写真と現像設定|画面のスクリーンショット|Premiere Pro の編集プロジェクト|映像と音声の素材|ナレーションの音声|見積書・費用の試算'")=="true","folder captions in WebView include a small project file and nested media");
             Require(await JS("[...document.querySelectorAll('.dl-rowmain')].every(el=>el.getAttribute('aria-label').includes(el.querySelector('.dl-caption').textContent))")=="true","accessible labels include captions");
             await Shot("folder-captions");
         }

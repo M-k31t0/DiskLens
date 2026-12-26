@@ -6,6 +6,7 @@ on:
     paths:
       - 'macos/**'
       - 'src/app.js'
+      - 'src/caption-catalog.js'
       - 'src/folder-captions.js'
       - 'tests/folder-captions.test.js'
       - 'src/index.html'

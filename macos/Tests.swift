@@ -187,6 +187,12 @@ struct MacChecks {
         let sub=tree.items.first{$0.record.name=="new.txt"}
         try expect(sub.map{tree.path($0.id)}==nested+"/new.txt" &&
             tree.items.filter{$0.readOnly}.count==4 && tree.items.allSatisfy{!$0.readOnly || !$0.canStage},"saved paths are real and read-only through descendants")
+        let savedView=Browser(tree).describe(sub!.parent,0)
+        let savedFacts=savedView["facts"] as? Payload
+        try expect(savedView["readOnly"] as? Bool == true && savedView["can"] as? Bool == false &&
+            savedView["kind"] as? String == "protect" && savedFacts?["primary"] as? String == "document" &&
+            (savedFacts?["sample"] as? [[Any]])?.first?.first as? String == "new.txt",
+            "read-only folders provide caption clues without granting Trash access")
         var rejected=false
         do {_=try tree.verifiedURL(sub!.id,check:StopFlag())} catch {rejected=true}
         try expect(rejected,"read-only scope cannot be used for Trash")
@@ -375,7 +381,7 @@ struct MacChecks {
         try await wait("document.querySelectorAll('.dl-row').length===6 && document.querySelector('.dl-row .dl-protect')")
         try await wait("document.querySelectorAll('.dl-legend .dl-symbol').length===3 && [...document.querySelectorAll('.dl-row .dl-symbol')].every(el=>{const status=document.querySelector('.dl-legend .'+el.classList[1]);return status && el.querySelector('svg').isEqualNode(status.querySelector('svg')) && el.closest('button').getAttribute('aria-label').includes(status.parentElement.textContent)})")
         try await wait("!!document.querySelector('[aria-label=\"Finder で表示\"]')")
-        try await wait("[...document.querySelectorAll('.dl-row .dl-caption')].map(el=>el.textContent).join('|')==='QuickTime の映像ファイル|カメラのRAW写真|料理のレシピ・手順書|Mac アプリの本体|マイクで録音した音声|HEIC・HEIF形式の写真'")
+        try await wait("[...document.querySelectorAll('.dl-row .dl-caption')].map(el=>el.textContent).join('|')==='QuickTime の映像ファイル|カメラのRAW写真|料理のレシピ・手順書|Mac アプリの本体|マイクで録音した音声|夜景写真'")
         try await shot("mac-inspector")
         try await click(".dl-row .dl-tool")
         try await wait("document.querySelector('#dl-count').textContent==='1'")

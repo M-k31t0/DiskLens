@@ -98,7 +98,8 @@ final class Browser {
         if let extra=scan.extraRoots[id] {
             result["name"]=within(extra,home) ? String(extra.dropFirst(home.count+1)) : extra
         }
-        if r.directory && !node.readOnly {
+        if r.directory {
+            if node.readOnly { result["readOnly"]=true }
             // Same bounded sample as the Windows view, from the sorted snapshot.
             let total=node.children.count,limit=min(32,total)
             let sample:[[Any]]=(0..<limit).map { i in

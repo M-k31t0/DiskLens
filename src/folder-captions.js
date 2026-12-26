@@ -4,7 +4,7 @@ const folderCaption=(()=>{
   'use strict';
   const names=new Map();
   function named(areas,keys,tip,note){
-    for(const key of keys.split('|'))names.set(key,{areas:areas.split(' '),tip,note});
+    for(const area of areas.split(' '))for(const key of keys.split('|'))names.set(area+'/'+key,{tip,note});
   }
   // Match whole path components, not incidental substrings ("logs" vs "blogs").
   const system='windows systemdata';
@@ -97,6 +97,97 @@ const folderCaption=(()=>{
   named('backup archive','filehistory','ファイルの過去のバージョン');
   named('backup archive','windowsimagebackup','PC 環境の復元用イメージ');
 
+  named('hidden source protected ordinary','.svn','Subversion の作業コピー情報');
+  named('hidden source protected ordinary','.hg','Mercurial の変更履歴');
+  named('hidden source protected ordinary','.idea','JetBrains 製エディタのプロジェクト設定');
+  named('hidden source protected ordinary','.vs','Visual Studio の個別設定・索引');
+  named('hidden source protected ordinary','.obsidian','Obsidian の保管庫設定');
+  named('hidden source protected ordinary','.github','GitHub 上の共同開発用設定');
+  named('hidden source protected ordinary','.kube','Kubernetes の接続先・認証設定');
+  named('hidden source protected ordinary','.gnupg','GnuPG の鍵と設定');
+  named('hidden source protected ordinary','.azure','Azure の接続先・ツール設定');
+  named('hidden source protected ordinary','.terraform','Terraform の取得済みモジュール・設定');
+  named('hidden source protected ordinary','.npm','npm のパッケージと動作記録');
+  named('hidden source protected ordinary','.cargo','Rust の開発ツール・パッケージ');
+  named('hidden source protected ordinary','.conda','Conda の環境・パッケージ管理情報');
+  named('hidden source protected ordinary','.jupyter','Jupyter の設定と拡張機能');
+  named('hidden source protected ordinary','.ipynb_checkpoints','ノートブックの自動保存データ');
+  named('hidden source protected ordinary','.pytest_cache','Python テストの実行キャッシュ');
+  named('hidden source protected ordinary','.minecraft','Minecraft のゲーム環境');
+  named('hidden source protected ordinary','.ollama','Ollama の設定とモデル保存領域');
+  named('hidden source protected ordinary','.wine','Windows アプリ用の Wine 環境');
+  named('hidden source protected ordinary','site-packages','Python の追加ライブラリ');
+  named('hidden source protected ordinary','bower_components','Bower の取得済みライブラリ');
+  named(settings,'bravesoftware|brave-browser|com.brave.browser','Brave の閲覧・利用者データ');
+  named(settings,'opera software|com.operasoftware.opera','Opera の設定・閲覧データ');
+  named(settings,'vivaldi|com.vivaldi.vivaldi','Vivaldi の設定・閲覧データ');
+  named(settings,'thunderbird|org.mozilla.thunderbird','Thunderbird のメール・設定');
+  named(settings,'jetbrains','JetBrains 製品の設定・作業環境');
+  named(settings,'obs-studio|com.obsproject.obs-studio','OBS の録画・配信環境');
+  named(settings,'zoom.us|us.zoom.xos','Zoom の設定・会議データ');
+  named(settings,'spotify|com.spotify.client','Spotify の再生・設定データ');
+  named(settings,'telegram desktop|org.telegram.desktop','Telegram の利用データ');
+  named(settings,'whatsapp|net.whatsapp.whatsapp','WhatsApp の利用データ');
+  named(settings,'notion|notion.id','Notion の設定・作業データ');
+  named(settings,'figma|com.figma.desktop','Figma のデザイン作業環境');
+  named(settings,'unity|unityhub','Unity の開発環境・設定');
+  named(settings,'unrealengine|unreal engine','Unreal Engine の開発環境');
+  named('appdata browser library cache','session storage','サイトのセッション別データ');
+  named('appdata browser library cache','webstorage|web storage','Webサイトの保存領域');
+  named('appdata browser library cache','webcache|http cache','Webコンテンツのキャッシュ');
+  named('appdata browser library cache','crashpad|crash reports','アプリのクラッシュ記録');
+  named('appdata browser library cache','grshadercache|dawncache','描画プログラムのキャッシュ');
+  named('cache','homebrew','Homebrew の取得済みパッケージ');
+  named('library','launchdaemons','バックグラウンドサービスの起動設定');
+  named('library','preferencepanes','システム設定の追加パネル');
+  named('library','screen savers','スクリーンセーバーの追加素材');
+  named('library','cookies','サイトのログイン状態・設定情報');
+  named('archive backup apps','backups.backupdb','Time Machine のバックアップ履歴');
+  named('ordinary protected documents','virtualbox vms','VirtualBox の仮想マシン');
+  named('ordinary protected documents','vmware vms','VMware の仮想マシン');
+
+  const catalog=folderCaptionCatalog;
+  const normalized=value=>value.normalize('NFKC').toLowerCase();
+  const words=value=>value.normalize('NFKC').replace(/([a-z])([A-Z])/g,'$1 $2').toLowerCase()
+    .replace(/[\s_.-]+/g,' ').trim();
+  // Compile once. Latin keywords need word boundaries (e.g. "cat" in "education"),
+  // while Japanese keywords also appear inside compounds such as 夏休み旅行写真.
+  function topicIndex(rows){
+    const titles=new Map();
+    for(const [aliases,title] of rows)for(const alias of aliases.split('|'))titles.set(words(alias),title);
+    const keys=[...titles.keys()].sort((a,b)=>b.length-a.length);
+    const alternatives=keys=>keys.map(key=>key.replace(/[.*+?^$(){}|[\]\\]/g,'\\$&')).join('|');
+    const latin=key=>/^[a-zà-öø-ÿ]/.test(key);
+    const re=new RegExp('(?:^|[^a-zà-öø-ÿ])('+alternatives(keys.filter(latin))+')(?![a-zà-öø-ÿ])|('+
+      alternatives(keys.filter(key=>!latin(key)))+')');
+    return text=>{
+      const match=re.exec(text);
+      return match?titles.get(match[1]||match[2]):null;
+    };
+  }
+  const topics={};
+  const typedFormats=Object.entries({
+    archive:'zip rar 7z tar gz tgz bz2 xz zst lzh',
+    code:'js jsx tsx mjs css html py rb php sh swift cs rs go ps1 cpp yaml yml toml',
+    data:'db sqlite sqlite3 db3 mdb accdb sql',
+    font:'ttf otf woff woff2',
+    log:'log etl evtx',
+    setup:'pkg msi msix msu appx appxbundle msixbundle'
+  });
+  for(const type of ['document','photo','video','sound','design','model',...typedFormats.map(([type])=>type)])
+    topics[type]=topicIndex(catalog[type]);
+  const eventTopic=topicIndex(catalog.events.map(([aliases,...titles])=>[aliases,titles]));
+  const pathTips=new Map();
+  let pathDepth=0;
+  for(const [aliases,title] of catalog.paths)for(const suffix of aliases.split('|')){
+    pathTips.set(suffix,title);
+    pathDepth=Math.max(pathDepth,suffix.split('/').length);
+  }
+  const projectExtensions=catalog.projectExtensions.map(([keys,title])=>[keys.split(' '),title]);
+  const projectFiles=catalog.projects.map(([keys,title])=>[keys.split('|'),title]);
+  const formatIndex=new Map();
+  for(const [keys,title] of catalog.formats)for(const key of keys.split(' '))formatIndex.set(key,title);
+
   const labels={
     photo:'写真・画像',video:'動画',sound:'音声',design:'制作データ',document:'文書',
     archive:'圧縮ファイル',setup:'インストーラー',program:'アプリ部品',code:'コード',
@@ -128,9 +219,11 @@ const folderCaption=(()=>{
     if(!n.dir||!n.facts||n.more)return null;
     const {sample,share,mix}=n.facts,primary=category(n.facts.primary),secondary=category(n.facts.secondary);
     const area=n.facts.area.toLowerCase();
-    const path=n.path.replaceAll('\\','/').toLowerCase();
-    const name=n.name.normalize('NFKC').toLowerCase();
-    const exact=names.get(name);
+    const path=normalized(n.path.replaceAll('\\','/')).replace(/\/+$/,'');
+    // Additional scan roots can have a relative path as their display name.
+    const leaf=n.name.slice(n.name.lastIndexOf('/')+1);
+    const name=normalized(leaf);
+    const exact=names.get(area+'/'+name);
     const tip=(text,note)=>{
       // Preserve the native protection explanation and incomplete-scan warnings.
       let detail=n.detail;
@@ -138,9 +231,18 @@ const folderCaption=(()=>{
       if(n.kind!=='protect'&&!n.partial&&labels[primary]&&share>=50&&!detail.includes('%')){
         detail=labels[primary]+'が容量の'+share+'%を占めます。'+detail;
       }
-      return {tip:text,detail};
+      return {tip:n.readOnly?text+'（読み取り専用）':text,detail};
     };
-    if(exact?.areas.includes(area))return tip(exact.tip,exact.note);
+    const components=path.split('/');
+    for(let depth=Math.min(pathDepth,components.length);depth>=2;depth--){
+      const title=pathTips.get(components.slice(-depth).join('/'));
+      if(title)return tip(title);
+    }
+    if(exact)return tip(exact.tip,exact.note);
+    if(name.endsWith('.pvm'))return tip('Parallels の仮想マシン');
+    if(name.endsWith('.vmwarevm'))return tip('VMware Fusion の仮想マシン');
+    if(name.endsWith('.utm'))return tip('UTM の仮想マシン');
+    if(name.endsWith('.xcarchive'))return tip('Xcode のアプリ配布用アーカイブ');
     if(area==='apps'){
       if(name.endsWith('.photoslibrary'))return tip('写真アプリのライブラリ','写真の原本やアルバム、編集履歴をまとめて管理しています。');
       if(name.endsWith('.musiclibrary'))return tip('音楽のライブラリと再生リスト');
@@ -150,18 +252,24 @@ const folderCaption=(()=>{
       if(name.endsWith('.logicx'))return tip('Logic Pro の楽曲プロジェクト');
       if(name.endsWith('.xcodeproj')||name.endsWith('.xcworkspace'))return tip('Xcode のプロジェクト設定');
       if(name.endsWith('.imovielibrary'))return tip('iMovie の編集ライブラリ');
+      if(name.endsWith('.band'))return tip('GarageBand の楽曲プロジェクト');
+      if(name.endsWith('.playground'))return tip('Swift の実験・学習用コード');
+      if(name.endsWith('.sparsebundle'))return tip('分割保存したディスクイメージ');
+      if(name.endsWith('.pages'))return tip('Pages の文書パッケージ');
+      if(name.endsWith('.numbers'))return tip('Numbers の表計算パッケージ');
+      if(name.endsWith('.key'))return tip('Keynote のプレゼン資料');
       if(name==='resources')return tip('アプリ内の画像や言語データ');
       if(name==='frameworks')return tip('アプリが利用するライブラリ');
       if(name==='plugins')return tip('追加機能のプラグイン');
     }
-    if(name==='mods'&&/games|minecraft|steamapps/.test(path))return tip('ゲームの追加・変更データ');
+    if(name==='mods'&&/\/(?:games|\.?minecraft|steamapps)\//.test(path))return tip('ゲームの追加・変更データ');
     if(/\/steamapps\/common(?:\/[^/]+)?$/.test(path))return tip('Steam で導入したゲーム本体');
     if(/\/steamapps\/downloading$/.test(path))return tip('Steam のダウンロード途中のデータ');
     if(/^(saved games|savegames|セーブデータ)$/.test(name))return tip('ゲームの進行状況と記録','ゲーム内で復元できるか、同期先の状態を確認してください。');
     if(/^(backup|backups|バックアップ)$/.test(name)&&/\/mobilesync\//.test(path))return tip('iPhone・iPad の復元データ');
     if(area==='cloud'&&name.startsWith('onedrive - '))return tip('組織の OneDrive 同期領域');
     if(area==='source'&&/\/node_modules\/[^/]+$/.test(path))return tip('開発用の依存パッケージ');
-    if(area==='windows'&&path.includes('/softwaredistribution/download'))return tip('Windows 更新のダウンロード先');
+    if(area==='windows'&&/\/softwaredistribution\/download(?:\/|$)/.test(path))return tip('Windows 更新のダウンロード先');
     if(area==='windows'&&name==='temp')return tip('Windows の一時作業領域');
     if(area==='windows'&&name==='logs')return tip('Windows の動作・更新記録');
     if(area==='windows'||area==='system'||area==='systemdata'||area==='userbase'||area==='profile')return null;
@@ -171,13 +279,15 @@ const folderCaption=(()=>{
       if(sample.length)return tip('空のサブフォルダのみ','フォルダの構成をアプリが使う場合があります。');
       return null;
     }
-    const files=[],fileSizes=[],dirs=new Set(),extensions=new Map();
+    const files=[],fileSizes=[],stems=[],dirs=new Set(),extensions=new Map();
     for(const [raw,bytes] of sample){
       // macOS may return decomposed Japanese characters, e.g. ヒ + ゚ in レシピ.
-      const file=raw.normalize('NFC').toLowerCase();
+      const file=normalized(raw);
       if(bytes<0){dirs.add(file);continue}
       files.push(file);
       fileSizes.push(bytes);
+      const dot=raw.lastIndexOf('.');
+      stems.push(dot>0?raw.slice(0,dot):raw);
       const ext=extOf(file);
       if(ext)extensions.set(ext,(extensions.get(ext)||0)+bytes);
     }
@@ -187,6 +297,24 @@ const folderCaption=(()=>{
     const namedFor=re=>re.test(name)||n.size>0&&files.reduce((sum,file,i)=>
       re.test(file)?sum+fileSizes[i]:sum,0)>=n.size*.5;
     const main=type=>primary===type&&share>=50;
+    // A matching folder name needs independent evidence of its content type.
+    // Otherwise one topic must account for a majority of the whole folder, including subfolders.
+    const folderWords=words(leaf);
+    let fileWords;
+    function subject(lookup){
+      const title=lookup(folderWords);
+      if(title||n.size<=0)return title;
+      if(!fileWords)fileWords=stems.map(words);
+      const totals=new Map();
+      for(let i=0;i<fileWords.length;i++){
+        const key=lookup(fileWords[i]);
+        if(!key)continue;
+        const bytes=(totals.get(key)||0)+fileSizes[i];
+        if(bytes>n.size*.5)return key;
+        totals.set(key,bytes);
+      }
+      return null;
+    }
     const exported=/^(exports?|renders?|output|書き出し|書出し|出力|納品用?|完成版)([ _.-]|$)/.test(name);
     const mediaNote='編集プロジェクトから参照されている素材や、元のデータがほかにあるか確認してください。';
     const projectNote='素材へのリンクや編集中のデータを含む場合があります。制作アプリでプロジェクトを確認してください。';
@@ -199,11 +327,17 @@ const folderCaption=(()=>{
     if(has('aep aepx'))return tip('After Effects の合成データ',projectNote);
     if(has('drp dra'))return tip('DaVinci Resolve のプロジェクト',projectNote);
     if(has('blend blend1'))return tip('Blender の3Dシーン',projectNote);
-    if(has('als flp rpp cpr ptx'))return tip('楽曲制作のプロジェクト',projectNote);
+    for(const [keys,title] of projectExtensions)if(keys.some(ext=>extensions.has(ext)))return tip(title,projectNote);
     if(has('lrcat'))return tip('Lightroom の写真カタログ','元の写真に加え、現像設定や写真の整理情報を確認してください。');
     if(dirs.has('assets')&&dirs.has('projectsettings'))return tip('Unity の制作プロジェクト',projectNote);
     if(has('uproject'))return tip('Unreal Engine のプロジェクト',projectNote);
-    if(files.includes('project.godot'))return tip('Godot のゲームプロジェクト',projectNote);
+    if(dirs.has('.obsidian'))return tip('Obsidian のノート保管庫',docsNote);
+    if(files.includes('level.dat')&&dirs.has('region'))return tip('Minecraft のワールドデータ');
+    if(name==='parallels'&&([...dirs].some(dir=>dir.endsWith('.pvm'))||has('pvm')))
+      return tip('Parallels の仮想マシン保管場所');
+    if([...dirs].some(dir=>dir.endsWith('.xcodeproj')||dir.endsWith('.xcworkspace')))
+      return tip('Xcode のアプリ開発プロジェクト',buildNote);
+    for(const [keys,title] of projectFiles)if(keys.some(key=>files.includes(key)))return tip(title,buildNote);
     if(files.includes('package.json')&&(dirs.has('src')||dirs.has('node_modules')||has('js ts jsx tsx')))
       return tip('JavaScript の開発プロジェクト',buildNote);
     if(files.includes('pyproject.toml')||has('ipynb')||files.includes('requirements.txt')&&has('py'))
@@ -218,6 +352,19 @@ const folderCaption=(()=>{
     if(/^(tests?|specs?|__tests__)$/.test(name)&&main('code'))return tip('動作確認用のテストコード',buildNote);
     if(files.includes('index.html')&&has('css js'))return tip('Webページの構成ファイル',buildNote);
 
+    if(has('obj')&&has('mtl'))return tip('3Dモデルと材質の設定',mediaNote);
+    if(has('shp')&&has('dbf'))return tip('地図の図形と対応する属性表');
+    if(has('cue')&&has('bin'))return tip('ディスクの複製とトラック情報');
+    if(!main('video')&&has('idx')&&has('sub'))return tip('映像の字幕と表示位置の情報');
+    if(has('safetensors gguf onnx')&&files.includes('config.json'))
+      return tip('学習済みモデルと実行設定');
+    if(has('sav')&&/^(?:saves?|savedata|save data|セーブ)$/.test(name))return tip('ゲームの進行状況の保存先');
+    const balanced=mix>=15&&share+mix>=60;
+    const photoVideo=balanced&&[primary,secondary].sort().join(' ')==='photo video';
+    if(photoVideo){
+      const event=subject(eventTopic);
+      if(event)return tip(event[2],mediaNote);
+    }
     if(main('video')||mostly('mp4 mov avi mkv webm mxf mts m2ts braw r3d')){
       if(exported)return tip('書き出した動画',mediaNote);
       if(has('srt ass vtt sub'))return tip('動画と字幕ファイル','字幕ファイルを移動すると動画と一緒に読み込めなくなることがあります。');
@@ -225,24 +372,30 @@ const folderCaption=(()=>{
       if(/ゲーム録画|gameplay|shadowplay|^captures$|game clips/.test(name))return tip('ゲームの録画クリップ',mediaNote);
       if(namedFor(/画面(収録|録画)|スクリーン録画|screen[ _-]?record|^obs$/))
         return tip('パソコンの画面録画',mediaNote);
+      const title=subject(topics.video)||subject(eventTopic)?.[1];
+      if(title)return tip(title,mediaNote);
       if(/録画|recordings?|収録/.test(name))return tip('録画・収録した映像',mediaNote);
       if(mostly('braw r3d mxf mts m2ts')||/撮影|footage|dcim|camera originals/.test(name))
         return tip('カメラの撮影素材',mediaNote);
     }
     const raw='arw cr2 cr3 nef nrw rw2 raf dng orf pef raw srw';
-    if(main('photo')||mostly(raw)){
+    if(main('photo')||mostly(raw)||mostly('jpg jpeg png webp heic heif avif gif tif tiff svg bmp')){
       if(exported)return tip('書き出した画像',mediaNote);
-      if(namedFor(/スクリーンショット|画面キャプチャ|screen[ _-]?shots?/))
-        return tip('画面のスクリーンショット','手順やエラーの記録として残している画像がないか確認してください。');
       if(mostly(raw)){
         if(has('xmp'))return tip('RAW写真と現像設定','XMP には色や明るさなどの調整内容が保存されている場合があります。');
         if(has('jpg jpeg'))return tip('RAW写真とJPEG画像','JPEG だけでは元の RAW データに戻せません。現像に使う原本を確認してください。');
         return tip('カメラのRAW写真','再現像に使える原本です。別の場所にバックアップがあるか確認してください。');
       }
       if(/サムネイル|thumbnails?|^thumbs$/.test(name))return tip('一覧表示用の縮小画像','アプリが作ったプレビューと自作のサムネイルが混ざっていないか確認してください。');
-      if(/スキャン|^scans?$/.test(name))return tip('取り込んだ書類や写真',docsNote);
       if(/壁紙|wallpapers?/.test(name))return tip('壁紙・背景用の画像');
       if(/アイコン|^icons?$/.test(name)||mostly('ico icns'))return tip('表示用のアイコン素材',mediaNote);
+      const photoTitle=subject(topics.photo);
+      if(photoTitle)return tip(photoTitle,mediaNote);
+      if(namedFor(/スクリーンショット|画面キャプチャ|screen[ _-]?shots?/))
+        return tip('画面のスクリーンショット','手順やエラーの記録として残している画像がないか確認してください。');
+      const title=subject(eventTopic)?.[0];
+      if(title)return tip(title,mediaNote);
+      if(/スキャン|^scans?$/.test(name))return tip('取り込んだ書類や写真',docsNote);
       if(/素材|textures?|^assets$/.test(name))return tip('制作に使う画像素材',mediaNote);
       if(mostly('heic heif'))return tip('HEIC・HEIF形式の写真',mediaNote);
       if(mostly('svg'))return tip('拡大できるベクター画像',mediaNote);
@@ -250,22 +403,19 @@ const folderCaption=(()=>{
       if(namedFor(/dcim|カメラロール|camera roll|^(?:img|dsc|pict)[_-]?\d+\.(?:jpg|jpeg|heic|png)$/))
         return tip('カメラで撮影した写真',mediaNote);
     }
-    if(main('sound')||mostly('wav flac mp3 m4a aif aiff ogg')){
+    if(main('sound')||mostly('wav flac mp3 m4a aif aiff ogg opus aac wma m4b')){
       if(/効果音|^sfx$|sound effects?/.test(name))return tip('動画やゲーム用の効果音',mediaNote);
       if(/bgm|伴奏|backing tracks?/.test(name))return tip('BGM・伴奏用の音源',mediaNote);
+      const title=subject(topics.sound);
+      if(title)return tip(title,mediaNote);
       if(namedFor(/ボイスメモ|録音|収録|voice memos?|recordings?/))return tip('マイクで録音した音声',mediaNote);
       if(/podcasts?|ポッドキャスト/.test(name))return tip('ポッドキャストの音声');
       if(exported||/マスター|mixdown/.test(name))return tip('ミックス後の書き出し音源',mediaNote);
       if(mostly('flac alac'))return tip('ロスレス音源のコレクション');
     }
-    if(main('document')||mostly('pdf docx xlsx pptx csv pages numbers key')){
-      if(namedFor(/請求書|領収書|receipts?|invoices?/))return tip('請求書・領収書の控え',docsNote);
-      if(namedFor(/議事録|会議|minutes|^meetings?([_. -]|$)/))return tip('会議の資料や記録',docsNote);
-      if(namedFor(/マニュアル|説明書|manuals?/))return tip('製品の説明書・マニュアル');
-      if(namedFor(/履歴書|職務経歴|^resumes?([_. -]|$)/))return tip('応募用の書類',docsNote);
-      if(namedFor(/契約書|同意書|contracts?/))return tip('契約や同意に関する書類',docsNote);
-      if(namedFor(/レシピ|recipes?/))return tip('料理のレシピ・手順書');
-      if(namedFor(/講義|講座|教材|lectures?/))return tip('授業・学習用の資料',docsNote);
+    if(main('document')||mostly('pdf doc docx docm xls xlsx xlsm ppt pptx csv tsv pages numbers key odt ods odp rtf txt md epub mobi azw3')){
+      const title=subject(topics.document);
+      if(title)return tip(title,docsNote);
       if(/スキャン|^scans?$/.test(name))return tip('スキャンした書類',docsNote);
       if(mostly('xls xlsx xlsm numbers ods'))return tip('表計算シートと集計表','数式や外部データへの参照が残っていないか確認してください。');
       if(mostly('ppt pptx key odp'))return tip('プレゼン用のスライド',docsNote);
@@ -273,6 +423,20 @@ const folderCaption=(()=>{
       if(mostly('epub mobi azw3'))return tip('電子書籍のライブラリ');
       if(mostly('md mdx'))return tip('Markdown のメモ・資料',docsNote);
       if(mostly('doc docx docm odt pages rtf'))return tip('編集できる文書原稿',docsNote);
+    }
+    if(main('design')||mostly('psd psb ai eps indd idml clip kra procreate fig sketch xd afdesign afphoto')){
+      const title=subject(topics.design);
+      if(title)return tip(title,projectNote);
+    }
+    if(main('model')||mostly('gguf safetensors ckpt pt onnx mlmodel tflite')){
+      const title=subject(topics.model);
+      if(title)return tip(title,'自作のモデルや追加学習の結果が含まれていないか確認してください。');
+    }
+    for(const [type,formats] of typedFormats){
+      if(main(type)||mostly(formats)){
+        const title=subject(topics[type]);
+        if(title)return tip(title);
+      }
     }
     if(mostly('psd psb'))return tip('Photoshop の編集用原稿','書き出した画像にはレイヤーやマスクが残らない場合があります。');
     if(mostly('ai eps'))return tip('イラスト・ロゴの制作原稿',mediaNote);
@@ -293,11 +457,19 @@ const folderCaption=(()=>{
     if(mostly('bak bkp old')||/^(バックアップ|自動保存|autosaves?)$/.test(name))
       return tip('復元用のコピーや過去の版','最新のファイルが開けることと、必要な履歴がほかにも残っていることを確認してください。');
 
-    if(mix>=15&&share+mix>=60&&labels[primary]&&labels[secondary]){
+    if(balanced&&labels[primary]&&labels[secondary]){
       const key=[primary,secondary].sort().join(' ');
       const title=mixtures.get(key)||labels[primary]+'と'+labels[secondary];
       const info=labels[primary]+'が'+share+'%、'+labels[secondary]+'が'+mix+'%を占めます。';
       return tip(title,n.kind==='protect'||n.partial?null:info+'両方の用途を確認してから整理してください。');
+    }
+    const formatSizes=new Map();
+    for(const [ext,bytes] of extensions){
+      const title=formatIndex.get(ext);
+      if(!title)continue;
+      const total=(formatSizes.get(title)||0)+bytes;
+      if(total>n.size*.5)return tip(title);
+      formatSizes.set(title,total);
     }
     if(area==='downloads'||area==='desktop'||area==='pictures'||area==='videos'||area==='music'||area==='documents')return null;
     if(main('video')){

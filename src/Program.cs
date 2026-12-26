@@ -116,7 +116,7 @@ namespace DiskLens {
                     if(allow)initial=false;else e.Cancel=true;
                 };
                 w.WebMessageReceived+=OnMessage;
-                string scripts=Resource("folder-captions.js")+"\n"+Resource("app.js");
+                string scripts=Resource("caption-catalog.js")+"\n"+Resource("folder-captions.js")+"\n"+Resource("app.js");
                 string page=Resource("index.html").Replace("/*STYLES*/",Resource("styles.css")).Replace("/*SCRIPT*/",scripts);
                 w.NavigateToString(page);
             }catch(Exception ex){
