@@ -19,6 +19,32 @@ func canonical(_ path: String) -> String {
     URL(fileURLWithPath: path).resolvingSymlinksInPath().standardizedFileURL.path
 }
 
+// Enumerating a managed library can trigger the system Media Library prompt.
+// Decide from the path alone, before touching a child or reusing an old listing.
+enum MediaLibrary {
+    private static let music=home+"/Music", movies=home+"/Movies"
+    static let message="メディアライブラリはスキャン対象外です。別のフォルダを選択してください。"
+
+    static func excludes(_ name:String,in parent:String)->Bool {
+        if parent==music && ["music","itunes"].contains(name.lowercased()) {return true}
+        if parent==movies && name.lowercased()=="tv" {return true}
+        switch suffix(name) {
+        case "musiclibrary","tvlibrary","ituneslibrary","itl","itdb": return true
+        default: return false
+        }
+    }
+
+    static func contains(_ path:String)->Bool {
+        var parent="/"
+        for part in path.split(separator:"/") {
+            let name=String(part)
+            if excludes(name,in:parent) {return true}
+            parent=childPath(parent,name)
+        }
+        return false
+    }
+}
+
 struct Failure: LocalizedError {
     let reason: String
     init(_ reason: String) { self.reason = reason }
@@ -212,7 +238,7 @@ final class Scan: @unchecked Sendable {
     var progress: ((Payload)->Void)?
     private let homeDevice=Record.read(home,name:"")?.device
     init(root: String, stop: StopFlag=StopFlag()) {
-        self.root=canonical(root); self.stop=stop
+        self.root=MediaLibrary.contains(root) ? root : canonical(root); self.stop=stop
     }
     func path(_ id: Int) -> String {
         var parts=[String](), i=id
@@ -221,6 +247,7 @@ final class Scan: @unchecked Sendable {
     }
     func build() throws {
         try stop.check()
+        guard !MediaLibrary.contains(root) else {throw Failure(MediaLibrary.message)}
         guard let info=Record.read(root,name:root == "/" ? "Macintosh HD" : (root as NSString).lastPathComponent),info.directory,!info.offline
             else { throw Failure("フォルダを読み取れません。アクセス権を確認してください。") }
         let top=Item(info,0,-1,Area.forRoot(root))
@@ -262,6 +289,7 @@ final class Scan: @unchecked Sendable {
             do { names=try fm.contentsOfDirectory(atPath:path) } catch { skip(dir); return sizes }
             for name in names {
                 try stop.check()
+                if MediaLibrary.excludes(name,in:path) {skip(dir);continue}
                 let p=childPath(path,name)
                 if ["/dev","/Volumes","/System/Volumes","/net","/home","/automount"].contains(p) || name==".Trash" || name==".Trashes" ||
                     name.unicodeScalars.contains(where:{ CharacterSet.controlCharacters.contains($0) || CharacterSet.newlines.contains($0) ||

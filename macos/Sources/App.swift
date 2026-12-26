@@ -104,7 +104,7 @@ struct DiskLensMain {
             if let test=testRoot {scan(test);return}
             updates.start()
             let last=UserDefaults.standard.string(forKey:"ScanRoot") ?? home
-            scan(last)
+            scan(MediaLibrary.contains(last) ? home:last)
             return
         }
         if q.action=="cancel" {if !moving {activity?.cancel()};return}
@@ -163,7 +163,9 @@ struct DiskLensMain {
     }
     func scan(_ path: String,force: Bool=false){
         guard activity==nil,!moving else {return}
+        guard !MediaLibrary.contains(path) else {send(["type":"error","text":MediaLibrary.message]);return}
         let job=StopFlag(), target=canonical(path)
+        guard !MediaLibrary.contains(target) else {send(["type":"error","text":MediaLibrary.message]);return}
         activity=job
         send(["type":"scanning","path":target,"incremental":false])
         let useCache=testRoot==nil

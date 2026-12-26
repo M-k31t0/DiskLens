@@ -119,7 +119,8 @@ final class ListingCache {
         incremental=true
     }
     func listing(_ path: String,_ folder: Record) -> [Record]? {
-        guard !dirty.contains(path),let page=previous[path],page.folder==folder else {
+        guard !dirty.contains(path),let page=previous[path],page.folder==folder,
+              !page.children.contains(where:{MediaLibrary.excludes($0.name,in:path)}) else {
             return nil
         }
         remember(path,folder,page.children)

@@ -1,4 +1,5 @@
 import AppKit
+import CoreServices
 import CryptoKit
 import WebKit
 
@@ -88,7 +89,39 @@ struct MacChecks {
         try browser.addPage(tree.candidates)
         try expect(browser.staged.count==1 && tree.items[browser.staged[0]].reason == .temporary,"batch staging excludes manual review")
     }
+    static func mediaLibraries(_ base:String) throws {
+        try expect(MediaLibrary.contains(home+"/Music/Music/Media") &&
+                   MediaLibrary.contains(home+"/Music/iTunes/iTunes Media") &&
+                   MediaLibrary.contains(home+"/Movies/TV/Media") &&
+                   !MediaLibrary.contains(home+"/Music/Music Projects") &&
+                   !MediaLibrary.contains(home+"/Movies/TV recordings"),"exclude managed media folders only")
+        let root=base+"/Media", bundle="My Library.MusicLibrary"
+        try put(root+"/"+bundle+"/Database/content",101)
+        try put(root+"/Video.tvlibrary/content",102)
+        try put(root+"/iTunes Library.itl",103)
+        try put(root+"/song.m4a",4)
+        try put(root+"/movie.mov",5)
+        let tree=Scan(root:root)
+        try tree.build()
+        try expect(tree.items.count==3 && tree.items[0].bytes==9 && tree.skipped==3 &&
+                   tree.items[0].incomplete && tree.items.dropFirst().allSatisfy{$0.canStage},
+                   "skip media libraries while counting ordinary audio and video")
+        let child=Scan(root:root+"/"+bundle+"/Database")
+        do {
+            try child.build()
+            throw Failure("FAILED: scanned a folder inside a media library")
+        } catch let error as Failure where error.reason==MediaLibrary.message {
+            try expect(child.items.isEmpty,"refuse a library subfolder as the scan root")
+        }
+        // Simulate a listing from a version that still indexed library contents.
+        let folder=tree.items[0].record, record=Record.read(root+"/"+bundle,name:bundle)!
+        let old=ListingCache.Store(root:root,boot:"test",cursor:FSEventsGetCurrentEventId(),created:Date(),
+            pages:[root:ListingCache.Page(folder:folder,children:[record])])
+        let cache=ListingCache(root,URL(fileURLWithPath:base+"/media-cache"),SymmetricKey(size:.bits256),"test",false,old)
+        try expect(cache.listing(root,folder)==nil,"never reuse a pre-update listing containing a media library")
+    }
     static func exercise(_ base: String) throws -> String {
+        try mediaLibraries(base)
         try suggestions(base)
         try compareScans(base)
         let root=base+"/撮影データ"
