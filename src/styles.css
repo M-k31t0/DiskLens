@@ -108,7 +108,7 @@ html,body{margin:0;background:var(--paper)}
 }
 #disklens-win :is(#dl-update-close,#dl-update-later):hover{background:var(--pressed)}
 #disklens-win #dl-update-go{color:#fff;background:#0071e3}
-#disklens-win .dl-update-actions button:focus-visible{outline-offset:-3px}
+#disklens-win .dl-update-actions button:focus-visible{outline-offset:-2px}
 #disklens-win #dl-update-go:focus-visible{outline-color:#fff}
 #disklens-win #dl-update-go:enabled:hover{background:#0066ce}
 #disklens-win #dl-update-go:active{background:#0058b5}
