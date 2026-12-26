@@ -282,7 +282,21 @@ namespace DiskLens {
             await Shot("inspector-light");
             await CheckPanel("folder list");
             Require(await JS("['safe','review','protect'].every(k=>document.querySelector('.dl-row .dl-verdict .dl-'+k+' svg'))&&[...document.querySelectorAll('.dl-row')].every(r=>!r.innerText.includes('要確認')&&!r.innerText.includes('削除不可'))")=="true","icons replace repeated status labels");
+            Require(await JS(@"[...document.querySelectorAll('.dl-row .dl-symbol')].every(el=>{
+                const mark=el.getBoundingClientRect(), target=el.closest('.dl-verdict').getBoundingClientRect();
+                const status=document.querySelector('.dl-legend .'+el.classList[1]);
+                return mark.width===mark.height && mark.width<=target.width && mark.height<=target.height &&
+                  status && el.querySelector('svg').isEqualNode(status.querySelector('svg')) &&
+                  el.closest('button').getAttribute('aria-label').includes(status.parentElement.textContent);
+            })")=="true","row symbols fit, match the legend and retain accessible status labels");
+            var lightColor=await JS("getComputedStyle(document.querySelector('.dl-verdict .dl-review')).color");
+            await JS("document.documentElement.style.colorScheme='dark'");
+            await Shot("inspector-dark");
+            Require(await JS("getComputedStyle(document.querySelector('.dl-verdict .dl-review')).color")!=lightColor,"review symbol adapts to dark mode");
+            await JS("document.documentElement.style.colorScheme='light'");
             Require(await JS("!document.querySelector('.dl-row .dl-protect').closest('.dl-row').querySelector('[data-act=toggle]')&&document.querySelector('.dl-row .dl-safe').closest('button').getAttribute('aria-label').includes('削除候補')")=="true","locked rows cannot be added and candidate labels are accessible");
+            await JS("document.querySelector('.dl-verdict .dl-review svg').dispatchEvent(new PointerEvent('pointermove',{bubbles:true,pointerType:'mouse'}))");
+            await Wait("!document.querySelector('#tip').hidden&&document.querySelector('#tip').textContent.includes('要確認')&&document.querySelector('#dl-middle .dl-review')");
             await JS("document.querySelector('.dl-verdict .dl-protect').dispatchEvent(new PointerEvent('pointermove',{bubbles:true,pointerType:'mouse'}))");
             await Wait("!document.querySelector('#tip').hidden&&document.querySelector('#tip').textContent.includes('削除不可')");
             await JS("document.querySelector('.dl-head').dispatchEvent(new PointerEvent('pointermove',{bubbles:true,pointerType:'mouse'}))");

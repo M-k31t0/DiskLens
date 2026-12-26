@@ -13,7 +13,7 @@ using System.Linq;
 
 [assembly: AssemblyTitle("DiskLens")]
 [assembly: AssemblyProduct("DiskLens")]
-[assembly: AssemblyVersion("0.7.1.0")]
+[assembly: AssemblyVersion("0.7.2.0")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 
 namespace DiskLens {

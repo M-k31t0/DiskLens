@@ -320,12 +320,21 @@ html,body{margin:0;background:var(--paper)}
 #disklens-win .dl-name{unicode-bidi:plaintext}
 #disklens-win .dl-size{font-size:14px;font-weight:500;white-space:nowrap}
 #disklens-win .dl-caption,#disklens-win .dl-status{color:var(--sub);font-size:12.5px;line-height:1.5;letter-spacing:-.01em;overflow-wrap:anywhere}
-#disklens-win .dl-status{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;font-size:12.5px}
-#disklens-win .dl-symbol{display:inline-grid;place-items:center;flex:none;--symbol-ink:light-dark(#fff,#212124)}
-#disklens-win .dl-symbol.dl-safe{color:light-dark(#17834a,#4ad17d)}
-#disklens-win .dl-symbol.dl-review{color:light-dark(#bf7100,#ffbb44)}
-#disklens-win .dl-symbol.dl-protect{color:light-dark(#ce3842,#ff7977)}
+#disklens-win .dl-status{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;font-size:12.5px;vertical-align:middle}
+/* Keep the glyphs legible at both list and inline sizes. Only the tint fades. */
+#disklens-win .dl-symbol{display:inline-grid;place-items:center;position:relative;flex:none;width:24px;height:24px}
+#disklens-win .dl-symbol::before{content:"";position:absolute;inset:0;border-radius:50%;background:currentColor;opacity:.10;transition:opacity .16s ease}
+#disklens-win .dl-row:is(:hover,.dl-lit,:focus-within) .dl-symbol::before{opacity:.17}
+#disklens-win .dl-symbol.dl-safe{color:light-dark(#14764b,#65d99c)}
+#disklens-win .dl-symbol.dl-review{color:light-dark(#66707e,#bdc4ce)}
+#disklens-win .dl-symbol.dl-protect{color:light-dark(#b34859,#ff909b)}
+#disklens-win .dl-status .dl-symbol{width:18px;height:18px}
+#disklens-win .dl-status .dl-symbol svg{width:15px;height:15px}
 #disklens-win .dl-verdict{display:grid;place-items:center;min-height:34px}
+@media(forced-colors:active){
+  #disklens-win .dl-symbol::before{display:none}
+  #disklens-win .dl-symbol svg{forced-color-adjust:none;color:CanvasText}
+}
 #disklens-win .dl-legend{display:flex;justify-content:center;align-items:center;gap:clamp(13px,2cqw,30px);margin-top:auto;padding-top:14px}
 #disklens-win .dl-legend .dl-status{font-size:12px}
 #disklens-win .dl-pager+.dl-legend{margin-top:0;padding-top:8px}
@@ -342,7 +351,6 @@ html,body{margin:0;background:var(--paper)}
 /* File information and scan summary */
 #disklens-win .dl-callout{padding:0 0 14px;margin-bottom:8px;border-bottom:1px solid var(--divider)}
 #disklens-win .dl-callout .dl-status,#disklens-win .dl-explain .dl-status{font-size:13px;font-weight:600;margin-bottom:5px;color:var(--ink)}
-#disklens-win .dl-callout .dl-safe,#disklens-win .dl-explain .dl-safe{color:var(--positive)}
 #disklens-win .dl-callout p,#disklens-win .dl-details p{color:var(--sub);font-size:13px;line-height:1.65;overflow-wrap:anywhere}
 #disklens-win .dl-details{display:flex;flex-direction:column;gap:15px;padding-top:5px}
 #disklens-win .dl-filetitle{display:flex;align-items:center;gap:14px;padding-block:6px;overflow-wrap:anywhere}

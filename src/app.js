@@ -29,18 +29,18 @@
     sort:'<path d="M6 4v16m-3.5-4L6 20l3.5-4M11 5h10m-10 5h7m-7 5h4"/>',
     plus:'<path d="M12 5v14M5 12h14"/>',close:'<path d="m6 6 12 12M6 18 18 6"/>',
     check:'<path d="m4 12 5 5L20 6"/>',
-    candidate:'<circle cx="12" cy="12" r="9.6" fill="currentColor" stroke="none"/><path d="m7.6 12.2 3.1 3.1 5.9-6.4" stroke="var(--symbol-ink)" stroke-width="2.3"/>',
-    caution:'<path d="M10.2 4.9a2.1 2.1 0 0 1 3.6 0l7.8 13.2a1.9 1.9 0 0 1-1.7 2.8H4.1a1.9 1.9 0 0 1-1.7-2.8z" fill="currentColor" fill-opacity=".10"/><path d="M12 9.2v4.7m0 3v.1" stroke-width="2.3"/>',
-    locked:'<path d="M7.4 10V7.2a4.6 4.6 0 1 1 9.2 0V10" stroke-width="2.4"/><rect x="4" y="9" width="16" height="12.5" rx="3" fill="currentColor" stroke="none"/><path d="M12 14v2.6" stroke="var(--symbol-ink)" stroke-width="2.2"/>',
+    candidate:'<path d="M4.4 12.15 9.4 17.2 19.75 6.8" stroke-width="2.8"/>',
+    eye:'<path d="M2.2 11.3C4 8.1 7.85 5.55 12 5.55s8 2.55 9.8 5.75a1.42 1.42 0 0 1 0 1.4C20 15.9 16.15 18.45 12 18.45S4 15.9 2.2 12.7a1.42 1.42 0 0 1 0-1.4Z" stroke-width="1.95"/><circle cx="12" cy="12" r="3.45" fill="currentColor" stroke="none"/>',
+    locked:'<path d="M7.4 10V7.25a4.6 4.6 0 1 1 9.2 0V10" stroke-width="2.15"/><rect x="4.4" y="9.3" width="15.2" height="12" rx="3.1" stroke="none" fill="currentColor"/>',
     info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9h.01"/>'
   };
   const icon=(name,size=18)=>'<svg viewBox="0 0 24 24" width="'+size+'" height="'+size+'" fill="none" stroke="currentColor" stroke-width="'+(size<=14?'2.15':'1.8')+'" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+glyphs[name]+'</svg>';
   all('[data-icon]').forEach(el=>el.innerHTML=icon(el.dataset.icon,21));
   const labels={safe:'削除候補',review:'要確認',protect:'削除不可'};
-  const symbols={safe:'candidate',review:'caution',protect:'locked'};
+  const symbols={safe:'candidate',review:'eye',protect:'locked'};
   const tips={safe:'削除候補です。使用中でないか確認してください。',review:'要確認です。内容やバックアップを確認してください。',protect:'削除不可です。整理リストには追加できません。'};
-  const symbol=(kind,size)=>'<span class="dl-symbol dl-'+kind+'">'+icon(symbols[kind],size)+'</span>';
-  const badge=kind=>'<span class="dl-status">'+symbol(kind,16)+labels[kind]+'</span>';
+  const symbol=kind=>'<span class="dl-symbol dl-'+kind+'">'+icon(symbols[kind])+'</span>';
+  const badge=kind=>'<span class="dl-status">'+symbol(kind)+labels[kind]+'</span>';
   const legend='<div class="dl-legend">'+Object.keys(labels).map(badge).join('')+'</div>';
   const choices={theme:'auto',palette:'calm',layers:'2',motion:true};
   const palettes={calm:['#3487f5','#6867dc','#ac88dc','#adb3c0','#43bda9','#54bce5'],ocean:['#237ada','#4c65c9','#7487b7','#9ca5b1','#58aeb1','#64c3db'],warm:['#3683e6','#7269d2','#ef9967','#a6abb7','#52b494','#5bb8df']};
@@ -593,7 +593,7 @@
   function row(n){
     const label='<span class="dl-rowtext"><span class="dl-name">'+esc(n.name)+'</span><span class="dl-caption">'+esc(n.tip)+'</span></span>';
     const end='<span class="dl-size">'+pretty(n.size)+'</span>'+
-      '<span class="dl-verdict" data-tooltip="'+tips[n.kind]+'" aria-hidden="true">'+symbol(n.kind,19)+'</span>';
+      '<span class="dl-verdict" data-tooltip="'+tips[n.kind]+'" aria-hidden="true">'+symbol(n.kind)+'</span>';
     const text=itemIcon(n)+label+end;
     const button=doBtn('open',text,'dl-rowmain',idAttr(n)+' data-full="'+esc(n.name)+'" aria-label="'+esc(n.name+'、'+n.tip+'、'+pretty(n.size)+'、'+labels[n.kind])+'"');
     const extra=panel==='basket'?tool('toggle','close','整理リストから外す',idAttr(n),'dl-remove'):stageBtn(n);
