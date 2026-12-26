@@ -24,7 +24,7 @@ codesign --verify --deep --strict --verbose=2 "$app"
 if [[ "${1:-}" == "--test" ]]; then
   checks="$work/Checks.app"
   ditto "$app" "$checks"
-  xcrun swiftc "${flags[@]}" -D TESTING macos/Sources/*.swift macos/Tests.swift -o "$checks/Contents/MacOS/DiskLens"
+  xcrun swiftc "${flags[@]}" -D TESTING -O -whole-module-optimization macos/Sources/*.swift macos/Tests.swift -o "$checks/Contents/MacOS/DiskLens"
   codesign --force --sign - --timestamp=none "$checks"
   "$checks/Contents/MacOS/DiskLens"
 fi

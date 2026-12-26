@@ -13,7 +13,48 @@ struct MacChecks {
         try fm.createDirectory(at:url.deletingLastPathComponent(),withIntermediateDirectories:true)
         try Data(repeating:0,count:count).write(to:url)
     }
+    static func compareScans(_ base: String) throws {
+        let root=base+"/Speed", file=URL(fileURLWithPath:base+"/speed-cache")
+        let key=SymmetricKey(size:.bits256)
+        for i in 0..<600 {
+            let dir=root+"/set\(i/30)/folder\(i)"
+            try fm.createDirectory(atPath:dir,withIntermediateDirectories:true)
+            for n in 0..<40 {
+                try Data(repeating:1,count:n+1).write(to:URL(fileURLWithPath:dir+"/画像\(n).jpg"))
+            }
+        }
+        Thread.sleep(forTimeInterval:0.8)
+        func now()->Double { ProcessInfo.processInfo.systemUptime }
+        let t=now()
+        let original=Scan(root:root)
+        original.cache=ListingCache(root,file,key,"bench",true)
+        try original.build()
+        let full=now()-t
+        let save=now()
+        try original.cache!.save()
+        print("PERF 24000 files full \(Int(full*1000)) ms, save \(Int((now()-save)*1000)) ms")
+        for n in 0..<2 {
+            if n==1 {
+                try put(root+"/set4/folder124/画像1.jpg",3999)
+                Thread.sleep(forTimeInterval:0.8)
+            }
+            let start=now()
+            let delta=Scan(root:root)
+            delta.cache=ListingCache(root,file,key,"bench",false)
+            let loaded=now()
+            try delta.build()
+            print("PERF delta \(n) reload \(Int((loaded-start)*1000)) ms, total \(Int((now()-start)*1000)) ms, reused \(delta.reused)")
+            let reference=Scan(root:root)
+            try reference.build()
+            try expect(delta.items.count==reference.items.count && delta.items[0].bytes==492000+n*3997 &&
+                zip(delta.items,reference.items).allSatisfy{ a,b in
+                    a.record==b.record && a.parent==b.parent && a.bytes==b.bytes && a.count==b.count &&
+                    a.kind==b.kind && a.category==b.category && a.children==b.children
+                },"all cached records and totals match full scan, pass \(n)")
+        }
+    }
     static func exercise(_ base: String) throws -> String {
+        try compareScans(base)
         let root=base+"/撮影データ"
         try put(root+"/街並み/朝の散歩.mov",2500000)
         try put(root+"/風景/森の写真.jpg",1900000)
