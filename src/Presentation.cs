@@ -60,6 +60,19 @@ namespace DiskLens {
               candidateCount=Index.Candidates.Count,candidateSize=Index.Candidates.Sum(c=>c.Size),
               staged=Staged.Select(n=>n.Id).ToArray(),stagedSize=Staged.Sum(n=>n.Size)};
         }
+        // Only visible folders need caption clues. Sample both large items
+        // and small project markers without a second filesystem walk.
+        private static object CaptionFacts(Entry e){
+            if(!e.IsDir)return null;
+            int total=e.Children.Count,limit=Math.Min(32,total);
+            var sample=new object[limit];
+            for(int i=0;i<limit;i++){
+                var item=e.Children[i<24?i:total-limit+i];
+                sample[i]=new object[]{item.Name,item.IsDir?-1L:item.Size};
+            }
+            return new {area=e.Area.ToString(),primary=e.Format.ToString(),share=e.Share,
+                secondary=((Format)e.SecondFormat).ToString(),mix=e.SecondShare,sample=sample};
+        }
         private object Describe(Entry e,int depth){
             var caption=Captions.Describe(e);
             string name=e.Parent==null?(e.Name.Length==3?e.Name.Substring(0,2):Path.GetFileName(e.Name)):e.Name;
@@ -78,7 +91,7 @@ namespace DiskLens {
             }
             string modified=e.Stamp>0?DateTime.FromFileTimeUtc(Math.Min(e.Stamp,2650467743999999999L)).ToLocalTime().ToString("yyyy/MM/dd"):"";
             return new {id=e.Id,name=name,size=e.Size,dir=e.IsDir,kind=e.Kind,can=CanAdd(e),tip=caption[0],detail=caption[1],count=e.Count,
-              path=e.Full,parent=e.Parent==null?-1:e.Parent.Id,children=children,date=modified,partial=e.Incomplete};
+              path=e.Full,parent=e.Parent==null?-1:e.Parent.Id,children=children,date=modified,partial=e.Incomplete,facts=CaptionFacts(e)};
         }
         public object View(int id){
             Entry e=Index.Get(id);

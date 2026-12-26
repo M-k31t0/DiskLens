@@ -13,7 +13,7 @@ using System.Linq;
 
 [assembly: AssemblyTitle("DiskLens")]
 [assembly: AssemblyProduct("DiskLens")]
-[assembly: AssemblyVersion("0.7.0.0")]
+[assembly: AssemblyVersion("0.7.1.0")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 
 namespace DiskLens {
@@ -116,7 +116,8 @@ namespace DiskLens {
                     if(allow)initial=false;else e.Cancel=true;
                 };
                 w.WebMessageReceived+=OnMessage;
-                string page=Resource("index.html").Replace("/*STYLES*/",Resource("styles.css")).Replace("/*SCRIPT*/",Resource("app.js"));
+                string scripts=Resource("folder-captions.js")+"\n"+Resource("app.js");
+                string page=Resource("index.html").Replace("/*STYLES*/",Resource("styles.css")).Replace("/*SCRIPT*/",scripts);
                 w.NavigateToString(page);
             }catch(Exception ex){
                 if(!closing)MessageBox.Show(this,"画面の起動に失敗しました。WebView2 ランタイムとアプリの同梱ファイルを確認してください。"+Environment.NewLine+ex.Message,"DiskLens");

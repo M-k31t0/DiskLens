@@ -6,6 +6,8 @@ on:
     paths:
       - 'macos/**'
       - 'src/app.js'
+      - 'src/folder-captions.js'
+      - 'tests/folder-captions.test.js'
       - 'src/index.html'
       - 'src/styles.css'
       - 'src/UpdatePackage.cs'
@@ -24,6 +26,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Check offline folder captions
+        run: node tests/folder-captions.test.js
       - name: Build and test the universal Mac app
         run: bash macos/build.sh --test
       - name: Upload verified disk image

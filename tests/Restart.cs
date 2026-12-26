@@ -37,7 +37,7 @@ namespace DiskLens {
             }
         }
         static string Fingerprint(Entry e){
-            return e.Full+"|"+e.Size+"|"+e.Count+"|"+e.Kind+"|"+e.Format+"|"+e.Share;
+            return e.Full+"|"+e.Size+"|"+e.Count+"|"+e.Kind+"|"+e.Format+"|"+e.Share+"|"+e.SecondFormat+"|"+e.SecondShare;
         }
         static async Task Exercise(Lens w){
             var clock=Stopwatch.StartNew();

@@ -19,6 +19,7 @@ namespace DiskLens {
         public Area Area;
         public Format Format;
         public bool Block, Incomplete, GuardedChild, Candidate, Unidentified, FreshOnly;
+        public byte SecondFormat,SecondShare;
         public int Share;
         public bool IsDir { get { return Children != null; } }
         public bool CanStage { get { return Parent != null && !Block && !Incomplete && !GuardedChild; } }
@@ -26,7 +27,7 @@ namespace DiskLens {
         public string Full { get { return Parent == null ? Name : Path.Combine(Parent.Full, Name); } }
         internal Entry CopyFor(Entry parent){
             var copy=new Entry{Name=Name,FileId=FileId,Attr=Attr,Stamp=Stamp,Parent=parent,
-                Area=Area,Format=Format,Share=Share,Count=Count,Size=Size,Block=Block,
+                Area=Area,Format=Format,Share=Share,SecondFormat=SecondFormat,SecondShare=SecondShare,Count=Count,Size=Size,Block=Block,
                 GuardedChild=GuardedChild,Unidentified=Unidentified,Candidate=Candidate};
             if(IsDir)copy.Children=new List<Entry>(Children.Count);
             return copy;
@@ -219,10 +220,15 @@ namespace DiskLens {
                     ScanChildren(dir,path,depth,old,totals,directoryCount);
                 }
                 if(dir.Size>0){
-                    int top=0;
-                    for(int i=1;i<totals.Sizes.Length;i++)if(totals.Sizes[i]>totals.Sizes[top])top=i;
+                    int top=0,second=0;
+                    for(int i=1;i<totals.Sizes.Length;i++){
+                        if(totals.Sizes[i]>totals.Sizes[top]){second=top;top=i;}
+                        else if(second==top||totals.Sizes[i]>totals.Sizes[second])second=i;
+                    }
                     dir.Share=(int)Math.Round(totals.Sizes[top]*100.0/dir.Size);
                     dir.Format=(Format)top;
+                    dir.SecondFormat=(byte)second;
+                    dir.SecondShare=(byte)Math.Round(totals.Sizes[second]*100.0/dir.Size);
                 }
                 // The cache preserves sort order. Only child directories can
                 // have new totals without invalidating this listing.
@@ -237,6 +243,7 @@ namespace DiskLens {
             copied++;
             totals.Work+=old.Children.Count+(copied>1?ScanEstimate.FolderWeight:0);
             dir.Size=old.Size;dir.Count=old.Count;dir.Format=old.Format;dir.Share=old.Share;
+            dir.SecondFormat=old.SecondFormat;dir.SecondShare=old.SecondShare;
             dir.GuardedChild=old.GuardedChild;dir.Unidentified=old.Unidentified;
             dir.Children.Capacity=old.Children.Count;
             foreach(var original in old.Children){

@@ -7,7 +7,7 @@ import sys
 assets = pathlib.Path(sys.argv[1])
 src = pathlib.Path("src")
 css = (src / "styles.css").read_text(encoding="utf8")
-js = (src / "app.js").read_text(encoding="utf8")
+js = "\n".join((src / name).read_text(encoding="utf8") for name in ("folder-captions.js", "app.js"))
 html = (src / "index.html").read_text(encoding="utf8")
 
 # WebKit before Safari 17.5 lacks light-dark(). Use equivalent media queries.

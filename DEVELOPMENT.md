@@ -22,7 +22,7 @@ gh run download $run -n DiskLens-macOS -D "build/mac-$run"
 
 - .\build.ps1 で app フォルダーに実行ファイルと依存ファイルを出力します。初回は NuGet の Microsoft.Web.WebView2 1.0.4402.50 をハッシュ検証して展開します。HTML、CSS、JavaScript は EXE 内のリソースです。
 - .\build.ps1 -Tests で結合テスト用の build\Checks.exe をビルドします。対話可能な Windows デスクトップ上で実行し、build\results.log で結果を確認できます。作成した一時データで集計を試し、ごみ箱の確認画面をキャンセルします。テスト用キャプチャにはローカルパスや空き容量が含まれるため配布しないでください。
-- src\Index.cs はファイルの列挙と変更確認、Captions.cs は用途の推定と保護のルール、Presentation.cs は画面用の集約と整理リストを担当します。Program.cs は表示と通信、Shell.cs は Windows の操作と確認画面です。
+- src\Index.cs はファイルの列挙と変更確認、Captions.cs は用途の推定と保護のルール、Presentation.cs は画面用の集約と整理リストを担当します。Windows と macOS で共通のフォルダー説明は src/folder-captions.js にあり、`node tests/folder-captions.test.js` で検証できます。Program.cs は表示と通信、Shell.cs は Windows の操作と確認画面です。
 - 実行時に Web サーバーは不要です。WebView2 からはスキャンごとに発行するトークンと項目番号を送り、処理対象はネイティブ側のスナップショットから取得します。任意のパスで移動や削除を要求できる窓口はありません。
 - src\ChangeLog.cs が直前のスキャン範囲の変更通知を処理し、src\ScanEstimate.cs が処理速度と未集計のフォルダーから残り時間を推定します。スキャンは最大4並列で、リムーバブルドライブは直列です。
 - src\Journal.cs は NTFS のファイル ID 付きディレクトリ列挙と変更履歴の確認を担当します。履歴の起点は各スキャンの開始前です。ジャーナル ID や範囲が不一致の場合、読み取り不能の場合、変更量が上限を超える場合は全件を取得します。

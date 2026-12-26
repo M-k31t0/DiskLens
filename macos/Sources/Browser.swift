@@ -89,6 +89,17 @@ final class Browser {
         let dateText=date.string(from:Date(timeIntervalSince1970:Double(r.modified)/1e9))
         var result: Payload=["id":id,"name":r.name,"size":node.bytes,"dir":r.directory,"kind":node.kind,"can":node.canStage,
             "tip":tip,"detail":detail,"count":node.count,"path":scan.path(id),"parent":node.parent,"date":dateText,"partial":node.incomplete]
+        if r.directory {
+            // Same bounded sample as the Windows view, from the sorted snapshot.
+            let total=node.children.count,limit=min(32,total)
+            let sample:[[Any]]=(0..<limit).map { i in
+                let item=scan.items[node.children[i<24 ? i:total-limit+i]]
+                return [item.record.name,item.record.directory ? Int64(-1):item.bytes]
+            }
+            let facts:Payload=["area":String(describing:node.area),"primary":String(describing:node.category),
+                "share":node.share,"secondary":String(describing:node.secondary),"mix":Int(node.secondShare),"sample":sample]
+            result["facts"]=facts
+        }
         if depth>0 && r.directory {
             let list=node.children,limit=list.count>6 ? 5 : list.count
             var children=list.prefix(limit).map{describe($0,depth-1)}

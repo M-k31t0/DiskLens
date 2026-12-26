@@ -585,7 +585,7 @@
     '<p>グラフは読み取れたファイルの論理サイズです。圧縮、ハードリンク、システム領域などにより実際の使用量と異なる場合があります。1 GB は 1,024³ バイトとして表示します。</p><p>アクセスできない場所、リンク、オンライン専用項目などは集計から外しています。</p></div>';
   }
   function help(){
-    return topLine('使い方')+'<div class="dl-details"><p>円の領域か名前を選ぶと中身を開きます。左上の戻るボタン、円の中央、'+(mac?'⌘↑':'Alt + ↑')+' で親フォルダーに戻れます。左上のパスを押すと、上位の階層を選べます。</p><p>用途は保存場所・拡張子・容量の内訳から推定します。ファイルの中身は読みません。</p></div>'+
+    return topLine('使い方')+'<div class="dl-details"><p>円の領域か名前を選ぶと中身を開きます。左上の戻るボタン、円の中央、'+(mac?'⌘↑':'Alt + ↑')+' で親フォルダーに戻れます。左上のパスを押すと、上位の階層を選べます。</p><p>保存場所・フォルダー名・拡張子・容量の内訳から用途を推定します。ファイルの中身は読みません。</p></div>'+
      [['safe',(mac?'ホームの Library/Caches':'ユーザーの一時フォルダー')+'内で、更新から30日以上経った .tmp と .temp。使用中でないか確認してください。'],['review','自分で内容やバックアップを確かめてから整理してください。'],['protect','システム領域やアプリ設定、保護項目を含むフォルダーなどは整理できません。']].map(([k,v])=>'<div class="dl-explain">'+badge(k)+'<div class="dl-caption">'+v+'</div></div>').join('')+
      note('＋ でリストに追加。トレイで確認してからごみ箱へ移します。'+(mac?'ホーム外は閲覧専用です。':'外付けのリムーバブルドライブは閲覧専用です。'));
   }
@@ -595,7 +595,7 @@
     const end='<span class="dl-size">'+pretty(n.size)+'</span>'+
       '<span class="dl-verdict" data-tooltip="'+tips[n.kind]+'" aria-hidden="true">'+symbol(n.kind,19)+'</span>';
     const text=itemIcon(n)+label+end;
-    const button=doBtn('open',text,'dl-rowmain',idAttr(n)+' data-full="'+esc(n.name)+'" aria-label="'+esc(n.name+' '+pretty(n.size)+' '+labels[n.kind])+'"');
+    const button=doBtn('open',text,'dl-rowmain',idAttr(n)+' data-full="'+esc(n.name)+'" aria-label="'+esc(n.name+'、'+n.tip+'、'+pretty(n.size)+'、'+labels[n.kind])+'"');
     const extra=panel==='basket'?tool('toggle','close','整理リストから外す',idAttr(n),'dl-remove'):stageBtn(n);
     return '<div class="dl-row" data-row="'+n.id+'">'+button+extra+'</div>';
   }
@@ -706,6 +706,11 @@
     }
   }
   function normalize(n,deep=false){
+    if(n.dir&&n.facts){
+      const caption=folderCaption(n);
+      if(caption){n.tip=caption.tip;n.detail=caption.detail}
+      delete n.facts;
+    }
     n.id=String(n.id);dict.set(n.id,n);
     if(deep&&n.children){
       const arr=n.children.filter(child=>child.size>0);

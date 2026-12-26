@@ -125,6 +125,8 @@ final class Item {
     var count = 0
     var category = Category.other
     var share = 0
+    var secondary = Category.other
+    var secondShare:UInt8 = 0
     var incomplete = false, protected = false, guarded = false, candidate = false
     var canStage: Bool { parent >= 0 && !incomplete && !protected && !guarded }
     var kind: String { canStage ? (candidate ? "safe":"review") : "protect" }
@@ -273,6 +275,10 @@ final class Scan: @unchecked Sendable {
         if dir.bytes>0,let high=sizes.max(),let pos=sizes.firstIndex(of:high) {
             dir.category=Category(rawValue:pos) ?? .other
             dir.share=Int((Double(high)*100/Double(dir.bytes)).rounded())
+            var second=pos==0 ? 1:0
+            for i in sizes.indices where i != pos && sizes[i]>sizes[second] {second=i}
+            dir.secondary=Category(rawValue:second) ?? .other
+            dir.secondShare=UInt8((Double(sizes[second])*100/Double(dir.bytes)).rounded())
         }
         dir.children.sort(by:larger)
         return sizes

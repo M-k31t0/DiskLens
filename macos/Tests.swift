@@ -56,7 +56,8 @@ struct MacChecks {
             try expect(delta.items.count==reference.items.count && delta.items[0].bytes==492000+n*3997 &&
                 zip(delta.items,reference.items).allSatisfy{ a,b in
                     a.record==b.record && a.parent==b.parent && a.bytes==b.bytes && a.count==b.count &&
-                    a.kind==b.kind && a.category==b.category && a.children==b.children
+                    a.kind==b.kind && a.category==b.category && a.share==b.share &&
+                    a.secondary==b.secondary && a.secondShare==b.secondShare && a.children==b.children
                 },"all cached records and totals match full scan, pass \(n)")
         }
     }
@@ -64,7 +65,7 @@ struct MacChecks {
         try compareScans(base)
         let root=base+"/撮影データ"
         try put(root+"/街並み/朝の散歩.mov",2500000)
-        try put(root+"/風景/森の写真.jpg",1900000)
+        try put(root+"/風景/森の写真.ARW",1900000)
         try put(root+"/料理/レシピ.pdf",1000000)
         try put(root+"/編集ツール.app/Contents/Info.plist",700000)
         try put(root+"/音声/収録.wav",570000)
@@ -160,7 +161,7 @@ struct MacChecks {
         }
         try await wait("document.querySelectorAll('.dl-label').length===6")
         try await wait("document.querySelectorAll('[data-sector]').length===6")
-        app.send(["type":"update","status":"current","current":"0.7.0","latest":"","installed":true,"percent":0,"bytes":0,"text":""])
+        app.send(["type":"update","status":"current","current":"0.7.1","latest":"","installed":true,"percent":0,"bytes":0,"text":""])
         try await shot("mac-chart")
         app.updatePanel()
         try await wait("document.querySelector('#dl-updates').open && document.querySelector('#dl-update-message').hidden && !document.querySelector('#dl-update-message').textContent")
@@ -172,6 +173,7 @@ struct MacChecks {
         try await click(".dl-view")
         try await wait("document.querySelectorAll('.dl-row').length===6 && document.querySelector('.dl-row .dl-protect')")
         try await wait("!!document.querySelector('[aria-label=\"Finder で表示\"]')")
+        try await wait("[...document.querySelectorAll('.dl-row .dl-caption')].map(el=>el.textContent).join('|')==='QuickTime の映像ファイル|カメラのRAW写真|料理のレシピ・手順書|Mac アプリの本体|マイクで録音した音声|HEIC・HEIF形式の写真'")
         try await shot("mac-inspector")
         try await click(".dl-row .dl-tool")
         try await wait("document.querySelector('#dl-count').textContent==='1'")
@@ -194,7 +196,7 @@ struct MacChecks {
         app.send(["type":"parent"])
         try await wait("!document.querySelector('.dl-parent') && document.querySelectorAll('.dl-label').length===6")
         try expect(true,"mouse and native back return to parent")
-        app.send(["type":"update","status":"available","current":"0.7.0","latest":"0.8.0","installed":true,"percent":0,"bytes":500000,"text":""])
+        app.send(["type":"update","status":"available","current":"0.7.1","latest":"0.8.0","installed":true,"percent":0,"bytes":500000,"text":""])
         try await wait("document.querySelector('.dl-update.dl-new')")
         app.updatePanel()
         try await wait("document.querySelector('#dl-updates').open && document.querySelector('#dl-update-go').textContent==='ダウンロード' && document.querySelector('#dl-update-message').textContent.includes('ディスクイメージ')")

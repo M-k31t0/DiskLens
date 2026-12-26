@@ -178,6 +178,26 @@ namespace DiskLens {
             await Wait("document.querySelector('.dl-start')");
             Log("PASS: estimates in seconds, minutes and hours, no ETA on non-scan tasks");
         }
+        static async Task FolderCaptions(){
+            Put(@"用途の例\撮影原本\IMG_001.NEF",9000000);
+            Put(@"用途の例\撮影原本\IMG_001.XMP",300);
+            Put(@"用途の例\画面の記録\スクリーンショット 01.png",7500000);
+            Put(@"用途の例\編集\短編.prproj",800);
+            for(int i=0;i<40;i++)Put(@"用途の例\編集\clip"+i+".mp4",150000);
+            Put(@"用途の例\素材\映像\海.mp4",2700000);
+            Put(@"用途の例\素材\音声\波.wav",1800000);
+            Put(@"用途の例\収録\ナレーション.wav",3000000);
+            Put(@"用途の例\見積\見積書.xlsx",1500000);
+            await window.Scan(Path.Combine(dir,"用途の例"));
+            await Wait("document.querySelectorAll('.dl-label').length===6");
+            await Hit(".dl-view");
+            await Wait("document.querySelectorAll('.dl-row').length===6");
+            string captions="[...document.querySelectorAll('.dl-row .dl-caption')].map(el=>el.textContent)";
+            Log(await JS(captions));
+            Require(await JS(captions+".join('|')==='RAW写真と現像設定|画面のスクリーンショット|Premiere Pro の編集プロジェクト|映像と音声の素材|マイクで録音した音声|表計算シートと集計表'")=="true","folder captions in WebView include a small project file and nested media");
+            Require(await JS("[...document.querySelectorAll('.dl-rowmain')].every(el=>el.getAttribute('aria-label').includes(el.querySelector('.dl-caption').textContent))")=="true","accessible labels include captions");
+            await Shot("folder-captions");
+        }
         static async Task NavigationChecks(){
             var size=window.ClientSize;
             string sub=@"写真と映像\2026年\京都 & 奈良\撮影プロジェクト\素材\撮影データ";
@@ -332,8 +352,11 @@ namespace DiskLens {
             Require(window.state.Index.ReusedFolders==0&&window.state.Index.Root.Count==90,"Shift+F5 requests full scan");
             var movies=window.state.Index.Entries.Single(e=>e.Name=="映像");
             await Hit(".dl-label[data-id='"+movies.Id+"']");
-            await Wait("document.querySelector('#dl-middle').innerText.includes('82%')");
+            await Wait("document.querySelector('#dl-middle').innerText.includes('動画と関連資料')");
             await Shot("movies");
+            await Hit(".dl-view");
+            await Wait("document.querySelector('.dl-callout')?.innerText.includes('動画が82%、文書が18%')");
+            await Hit(".dl-view");
             await Hit("button.dl-core");
             await Wait("document.querySelectorAll('.dl-label').length===6");
             await Hit("[data-act=safe]");
@@ -408,6 +431,7 @@ namespace DiskLens {
             await Wait("document.querySelector('.dl-empty')");
             Require(window.state.Index.Root.Size==0,"empty folder");
             await NavigationChecks();
+            await FolderCaptions();
             Log("PASS: real WebView navigation, search, pagination, details");
         }
         [STAThread]
