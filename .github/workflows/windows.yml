@@ -1,0 +1,86 @@
+name: Windows
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'tests/**'
+      - 'installer/**'
+      - 'build.ps1'
+      - 'installer.ps1'
+      - 'package.ps1'
+      - 'USAGE.md'
+      - '.github/workflows/windows.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check offline folder captions
+        run: node tests/folder-captions.test.js
+      - name: Package x64 Windows app and installer from one build
+        shell: pwsh
+        run: |
+          ./package.ps1 -Stage
+          ./installer.ps1 -FromStage
+          $zip = 'DiskLens-Windows-x64.zip'
+          $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          Set-Content -LiteralPath "$zip.sha256" -Value "$hash  $zip" -Encoding ascii
+          $exe = Get-Item -LiteralPath 'build/stage/DiskLens.exe'
+          $version = ([version]$exe.VersionInfo.FileVersion).ToString(3)
+          $mac = Get-Content -Raw -LiteralPath 'macos/Info.plist'
+          if (!$mac.Contains("<key>CFBundleShortVersionString</key><string>$version</string>")) {
+            throw 'Mac and Windows versions differ'
+          }
+          Expand-Archive -LiteralPath $zip -DestinationPath build/unpacked
+          $msi = (Resolve-Path 'DiskLens-Setup-x64.msi').Path
+          $target = Join-Path $PWD 'build/extracted'
+          $result = Start-Process msiexec.exe -ArgumentList "/a ""$msi"" /qn TARGETDIR=""$target""" -Wait -PassThru
+          if ($result.ExitCode -ne 0) { throw "MSI extraction failed ($($result.ExitCode))" }
+          foreach ($file in Get-ChildItem -File build/stage) {
+            $match = @(Get-ChildItem -LiteralPath $target -Recurse -File -Filter $file.Name)
+            $hash = (Get-FileHash -LiteralPath $file.FullName).Hash
+            if ($match.Count -ne 1 -or (Get-FileHash -LiteralPath $match[0].FullName).Hash -ne $hash -or
+                (Get-FileHash -LiteralPath "build/unpacked/$($file.Name)").Hash -ne $hash) {
+              throw "Payload mismatch for $($file.Name)"
+            }
+          }
+          Write-Output "Verified DiskLens $version MSI and ZIP payloads"
+      - name: Save packages for offline signing
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: DiskLens-Windows
+          if-no-files-found: error
+          path: |
+            DiskLens-Setup-x64.msi
+            DiskLens-Setup-x64.msi.sha256
+            DiskLens-Windows-x64.zip
+            DiskLens-Windows-x64.zip.sha256
+      - name: Native and WebView2 integration checks
+        shell: pwsh
+        run: |
+          ./build.ps1 -Tests
+          try {
+            & ./build/Checks.exe
+            if ($LASTEXITCODE -ne 0) { throw 'Windows integration checks failed' }
+          } finally {
+            if (Test-Path build/results.log) { Get-Content build/results.log }
+          }
+      - name: Check startup and cached scans in separate processes
+        shell: pwsh
+        run: |
+          $tag = [Guid]::NewGuid().ToString('N')
+          try {
+            foreach ($pass in 'first','again') {
+              & ./build/Restart.exe $tag $pass
+              if ($LASTEXITCODE -ne 0) { throw "Restart check failed on $pass" }
+            }
+          } finally {
+            if (Test-Path build/restart.log) { Get-Content build/restart.log }
+          }

@@ -1,4 +1,4 @@
-# DiskLens 0.8.0
+# DiskLens 0.9.0
 
 Windows x64 用のストレージ整理アプリです。
 
