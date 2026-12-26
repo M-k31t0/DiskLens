@@ -218,6 +218,21 @@ namespace DiskLens {
             await Wait("document.querySelector('.dl-return svg')&&document.querySelector('.dl-parent svg')");
             Require(await JS("['.dl-parent','.dl-return'].every(s=>{const el=document.querySelector(s), b=el.closest('button');return !el.textContent.trim()&&b.getAttribute('aria-label')==='「素材」に戻る'&&b.getAttribute('aria-keyshortcuts')==='Alt+ArrowUp'})")=="true","matching icon-only parent controls have accessible destinations");
             await Shot("location");
+            Require(await JS(@"document.querySelector('button.dl-core').getAttribute('aria-describedby')==='dl-core-status' &&
+                document.querySelector('#dl-core-status .dl-protect') &&
+                !document.querySelector('#dl-middle').innerText.includes('削除不可') &&
+                document.querySelector('#dl-core-status').getBoundingClientRect().bottom<=document.querySelector('.dl-corename').getBoundingClientRect().top")=="true","protected folder has a separate icon above the title");
+            await JS("document.querySelector('#dl-core-status svg').dispatchEvent(new PointerEvent('pointermove',{bubbles:true,pointerType:'mouse'}))");
+            await Wait("!document.querySelector('#tip').hidden&&document.querySelector('#tip').textContent.includes('削除不可')");
+            foreach(var state in new[]{"review","safe","protect"}){
+                var id=leaf.Children.First(e=>e.Kind==state).Id;
+                await JS("document.querySelector('[data-node=\""+id+"\"]').dispatchEvent(new PointerEvent('pointermove',{bubbles:true,pointerType:'mouse'}))");
+                await Wait("document.querySelector('#dl-core-status .dl-"+state+"') && document.querySelector('#dl-middle').innerText.includes('%')");
+                Require(await JS(@"((label)=>!!label&&!document.querySelector('#dl-middle').innerText.includes(label))(
+                    document.querySelector('#dl-core-status').getAttribute('aria-label'))")=="true","icon-only chart preview for "+state);
+            }
+            await JS("document.querySelector('.dl-head').dispatchEvent(new PointerEvent('pointermove',{bubbles:true,pointerType:'mouse'}))");
+            await Wait("document.querySelector('.dl-return svg')");
             foreach(var target in new[]{".dl-parent svg",".dl-return svg"}){
                 await JS("document.querySelector('"+target+"').dispatchEvent(new PointerEvent('pointermove',{bubbles:true,pointerType:'mouse'}))");
                 await Wait("!document.querySelector('#tip').hidden&&document.querySelector('#tip').textContent==='「素材」に戻る'");

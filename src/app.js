@@ -187,7 +187,7 @@
       if(scattered){dy=slot;dx=Math.sqrt(.555*.555-dy*dy)}
       const style='--dx:'+dx.toFixed(5)+';--dy:'+dy.toFixed(5)+';--rule:clamp(26px,'+(3.8+Math.abs(dy)*7.6)+'cqw,73px);--dl-color:'+color(m.parent.children.indexOf(n));
       const text='<span class="dl-leader" aria-hidden="true"></span><span class="dl-dot" aria-hidden="true"></span><span class="dl-captiontext"><span class="dl-setname">'+esc(n.name)+'</span><span class="dl-setsize">'+pretty(n.size)+'</span></span>';
-      return doBtn('open',text,'dl-label '+(sign===1?'right':'left'),'data-id="'+n.id+'" data-row="'+n.id+'" data-full="'+esc(n.name)+'" style="'+style+'" aria-label="'+esc(n.name+'、'+pretty(n.size)+'。'+n.tip+labels[n.kind])+'"');
+      return doBtn('open',text,'dl-label '+(sign===1?'right':'left'),'data-id="'+n.id+'" data-row="'+n.id+'" data-full="'+esc(n.name)+'" style="'+style+'" aria-label="'+esc(n.name+'、'+pretty(n.size)+'。'+n.tip+(n.more?'':'、'+labels[n.kind]))+'"');
     }).join('');
   }
   function drawStill(m){
@@ -459,12 +459,13 @@
       html='<span class="dl-corename">'+title+'</span>'+big+'<span class="dl-meta">空き '+pretty(info.free)+'</span>';
     }else{
       const label=node?item.name:item.tip;
-      html='<span class="dl-corename">'+esc(label)+'</span>'+big;
-      if(node)html+='<span class="dl-meta">'+esc(item.tip)+'</span>';
-      html+='<span class="dl-meta">'+(node?'<span>'+fraction(item.size,current.size)+'</span>':'')+(item.more?'':badge(item.kind))+'</span>';
+      const indicator=item.more?'':'<span id="dl-core-status" role="img" aria-label="'+labels[item.kind]+'" data-tooltip="'+tips[item.kind]+'">'+symbol(item.kind)+'</span>';
+      html=indicator+'<span class="dl-corename">'+esc(label)+'</span>'+big;
+      if(node)html+='<span class="dl-meta">'+esc(item.tip)+'</span><span class="dl-meta">'+fraction(item.size,current.size)+'</span>';
       if(back)html+='<span class="dl-return">'+icon('back',17)+'</span>';
     }
     mid.innerHTML=back?parentButton(html,'dl-core dl-hoverinfo'):'<div class="dl-core '+(root?'':'dl-hoverinfo')+'">'+html+'</div>';
+    if(back)mid.firstElementChild.setAttribute('aria-describedby','dl-core-status');
     if(animate)play(mid.firstElementChild,[{opacity:.4,transform:'translateY(4px)'},{opacity:1,transform:'none'}],170);
   }
   function remainingText(value){
@@ -942,9 +943,9 @@
   app.addEventListener('pointermove',e=>{
     if(e.pointerType==='touch')return;
     if(sheet.open)return;
-    const button=e.target.closest('.dl-verdict,button');
+    const button=e.target.closest('#dl-core-status,.dl-verdict,button');
     showTip(button?.classList.contains('dl-core')&&!e.target.closest('.dl-return')?null:button);
-    if(menu||busy||!info)return;
+    if(menu||busy||!info||button?.id==='dl-core-status')return;
     const m=e.target.closest('[data-node],[data-row]');
     light(m?dict.get(m.dataset.node||m.dataset.row):null);
   });
