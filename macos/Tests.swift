@@ -306,8 +306,14 @@ struct MacChecks {
         let original=try PropertyListSerialization.data(fromPropertyList:old,format:.xml,options:0)
         try original.write(to:info)
         var launches=0
-        func apply(_ expected:String,remove:Bool=false,fail:Bool=false) async throws {
-            try await MacInstaller.install(dmg,version:expected,current:"0.0.0",at:target){ url in
+        var assessments=0
+        func apply(_ expected:String,approve:Bool=true,remove:Bool=false,fail:Bool=false) async throws {
+            try await MacInstaller.install(dmg,version:expected,current:"0.0.0",at:target,assess:{ staged in
+                guard staged != target, fm.isExecutableFile(atPath:staged.appendingPathComponent("Contents/MacOS/DiskLens").path),
+                      (try? Data(contentsOf:info))==original else {return false}
+                assessments+=1
+                return approve
+            }){ url in
                 guard url == target, fm.isExecutableFile(atPath:url.appendingPathComponent("Contents/MacOS/DiskLens").path)
                     else {throw Failure("Unexpected relaunch target")}
                 launches+=1
@@ -316,7 +322,14 @@ struct MacChecks {
             }
         }
         do {try await apply("999.999.99999")} catch is Failure {}
-        try expect(launches==0 && (try? Data(contentsOf:info))==original,"mismatched DMG version leaves original intact")
+        try expect(assessments==0 && launches==0 && (try? Data(contentsOf:info))==original,"mismatched DMG version leaves original intact")
+        let before=Record.read(target.path,name:"")
+        do {
+            try await apply(version,approve:false)
+            throw Failure("Rejected update unexpectedly succeeded")
+        } catch is MacInstaller.LaunchPolicyError {}
+        try expect(assessments==1 && launches==0 && Record.read(target.path,name:"")==before &&
+                   (try? Data(contentsOf:info))==original,"Gatekeeper refusal leaves running bundle untouched without launching")
         for remove in [false,true] {
             do {try await apply(version,remove:remove,fail:true)} catch is Failure {}
             try expect(launches==(remove ? 2:1) && (try? Data(contentsOf:info))==original,
@@ -411,15 +424,18 @@ struct MacChecks {
         app.updatePanel()
         try await wait("document.querySelector('#dl-updates').open && document.querySelector('#dl-update-go').textContent==='更新して再起動' && document.querySelector('#dl-update-message').textContent.includes('再起動')")
         let event:Payload=["type":"update","current":"0.8.0","latest":"0.9.0","installed":true,"percent":50,"bytes":500000,"text":""]
-        for state in ["downloading","installing","error"] {
+        for state in ["downloading","installing","blocked","error"] {
             app.send(event.merging(["status":state]){_,new in new})
             switch state {
             case "downloading":
                 try await wait("!document.querySelector('#dl-update-progress').hidden && document.querySelector('#dl-update-later').textContent==='ダウンロードを中止'")
             case "installing":
                 try await wait("document.querySelector('#dl-update-title').textContent==='アップデート中' && [...document.querySelectorAll('#dl-updates button')].every(b=>b.hidden)")
+            case "blocked":
+                try await wait("document.querySelector('#dl-update-title').textContent==='自動更新を中止しました' && document.querySelector('#dl-update-message').textContent.includes('0.8.0') && document.querySelector('#dl-update-message').textContent.includes('0.9.0') && document.querySelector('#dl-update-notes').textContent.includes('Apple') && !document.querySelector('#dl-update-later').hidden && !document.querySelector('#dl-update-go').disabled")
+                try await shot("mac-update-blocked")
             default:
-                try await wait("document.querySelector('#dl-update-go').textContent==='再確認' && !document.querySelector('#dl-update-later').hidden")
+                try await wait("document.querySelector('#dl-update-go').textContent==='再確認' && !document.querySelector('#dl-update-later').hidden && document.querySelector('#dl-update-notes').textContent.includes('GitHub')")
             }
         }
         try await click("#dl-update-later")

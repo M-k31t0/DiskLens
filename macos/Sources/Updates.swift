@@ -39,6 +39,7 @@ private final class Redirects: NSObject, URLSessionTaskDelegate {
         }
     }
     func showNotes(){ NSWorkspace.shared.open(URL(string:site+"/latest")!) }
+    func showLaunchHelp(){ NSWorkspace.shared.open(URL(string:"https://support.apple.com/ja-jp/102445")!) }
     private func status(_ stage:String,_ message:String="",percent:Int=0){
         send(["type":"update","status":stage,"text":message,"current":current,"installed":true,
               "latest":offer?.version ?? "","bytes":offer?.size ?? 0,"percent":percent])
@@ -132,6 +133,8 @@ private final class Redirects: NSObject, URLSessionTaskDelegate {
                                                at:Bundle.main.bundleURL,launch:MacInstaller.relaunch)
                 installing=false
                 NSApp.terminate(nil)
+            }catch is MacInstaller.LaunchPolicyError {
+                status("blocked")
             }catch{
                 if Task.isCancelled {status("available","ダウンロードを中止しました。")}
                 else if installing {

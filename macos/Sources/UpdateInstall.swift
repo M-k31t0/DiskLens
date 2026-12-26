@@ -2,6 +2,7 @@ import AppKit
 import Darwin
 
 enum MacInstaller {
+    struct LaunchPolicyError: Error {}
     private static let bundleID = "io.github.M-k31t0.DiskLens"
     private static let locationError = Failure("この場所では自動更新できません。DiskLens をアプリケーションフォルダに移し、書き込み権限を確認してください。")
 
@@ -28,8 +29,18 @@ enum MacInstaller {
         }
     }
 
+    // A valid code signature can be ad-hoc. Check the system's execution policy
+    // on the actual staged copy before replacing the running app.
+    static func approvedForLaunch(_ app: URL) -> Bool {
+        do {
+            try run("/usr/sbin/spctl",["--assess","--type","execute",app.path])
+            return true
+        } catch {return false}
+    }
+
     // Called off the main actor, only after signature and digest verification.
     static func install(_ data: Data, version: String, current: String, at target: URL,
+                        assess: (URL) -> Bool = approvedForLaunch,
                         launch: @MainActor (URL) async throws -> Void) async throws {
         guard MacUpdates.newer("v"+version,than:current),
               target.pathExtension == "app", !target.pathComponents.contains("AppTranslocation"),
@@ -56,11 +67,13 @@ enum MacInstaller {
         try fm.copyItem(at:source,to:staged)
         try run("/usr/bin/hdiutil",["detach","-quiet",mount.path])
         mounted = false
+        guard let replacement = Record.read(staged.path,name:""), matches(staged,version:version) else {throw locationError}
         try run("/usr/bin/codesign",["--verify","--deep","--strict","--all-architectures",staged.path])
+        guard assess(staged) else {throw LaunchPolicyError()}
 
         // A same-volume exchange never leaves an empty installation path. Keep
         // the running bundle intact until its successor finishes launching.
-        guard matches(staged,version:version), let replacement = Record.read(staged.path,name:""),
+        guard Record.read(staged.path,name:"") == replacement,
               Record.read(target.path,name:"") == original,
               renamex_np(staged.path,target.path,UInt32(RENAME_SWAP)) == 0 else {throw locationError}
         do {

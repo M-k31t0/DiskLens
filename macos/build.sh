@@ -63,6 +63,10 @@ mkdir "$work/mount"
 hdiutil attach -readonly -nobrowse -mountpoint "$work/mount" "$dmg"
 trap 'hdiutil detach "$work/mount" -quiet' EXIT
 codesign --verify --deep --strict "$work/mount/DiskLens.app"
+if [[ -n "$identity" ]]; then
+  # Check the app inside the final, notarized image using the updater's policy.
+  /usr/sbin/spctl --assess --type execute --verbose "$work/mount/DiskLens.app"
+fi
 test "$(readlink "$work/mount/Applications")" = "/Applications"
 verify_universal "$work/mount/DiskLens.app/Contents/MacOS/DiskLens"
 "$python" macos/dmg.py --verify "$work/mount"

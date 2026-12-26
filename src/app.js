@@ -789,6 +789,7 @@
     if(!update)return;
     const {status,current,latest,bytes,installed,text,percent}=update;
     const available=status==='available',downloading=status==='downloading',installing=status==='installing';
+    const blocked=mac&&status==='blocked';
     const working=downloading||installing,ready=available&&!busy&&!info?.staged?.length;
     updateButton.hidden=false;
     updateButton.classList.toggle('dl-new',available);
@@ -814,6 +815,9 @@
     }else if(installing){
       title=mac?'アップデート中':'アップデートを開始します';
       body='完了後に DiskLens を再起動します。';
+    }else if(blocked){
+      title='自動更新を中止しました';
+      body='macOS が DiskLens '+latest+' の安全性を確認できませんでした。今のバージョン（'+current+'）を引き続き使えます。';
     }else if(status==='error'){
       title=mac&&latest?'アップデートできませんでした':'更新を確認できませんでした';
     }else{
@@ -828,6 +832,7 @@
     bar.value=percent||0;
     updateClose.hidden=working;
     updateNotes.hidden=working;
+    if(mac)updateNotes.firstChild.textContent=blocked?'Apple の案内を見る':'GitHub で詳細を見る';
     updateLater.hidden=installing;
     updateLater.textContent=downloading?'ダウンロードを中止':available?'後で':'閉じる';
     updateGo.hidden=working||status==='checking';
@@ -842,7 +847,7 @@
       const apply=update.status==='available';
       updateGo.disabled=true;
       post(apply?'updateApply':'updateCheck',{mode:update.latest});
-    }else if(b===updateNotes)post('updateNotes');
+    }else if(b===updateNotes)post(mac&&update.status==='blocked'?'updateLaunchHelp':'updateNotes');
     else if(update.status==='downloading')post('updateCancel');
     else if(update.status!=='installing')sheet.close();
   });

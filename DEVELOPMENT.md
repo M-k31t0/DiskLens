@@ -21,7 +21,7 @@ macOS 15 と Xcode 16.4 のツールチェーン、Python 3.11 以降を使用�
 
 ### Mac の自動更新と配布署名
 
-`Updates.swift` が公開鍵で配布署名を確認し、ダウンロードしたデータの SHA-256 を照合します。`UpdateInstall.swift` が DMG を読み取り専用でマウントし、同じボリュームの一時領域に新版をコピーして、識別子、バージョン、コード署名を検査します。アプリを丸ごと交換し、新しい AppKit プロセスの起動完了を確認してから旧版を終了します。起動に失敗した場合は旧版に戻します。
+`Updates.swift` が公開鍵で配布署名を確認し、ダウンロードしたデータの SHA-256 を照合します。`UpdateInstall.swift` が DMG を読み取り専用でマウントし、同じボリュームの一時領域に新版をコピーして、識別子、バージョン、コード署名を検査します。コピーに対して `/usr/sbin/spctl --assess --type execute` を実行し、成功した場合だけアプリを丸ごと交換します。拒否時や判定できない場合は旧版を残し、新版の起動は要求しません。交換後は新しい AppKit プロセスの起動完了を確認してから旧版を終了します。起動に失敗した場合は旧版に戻します。
 
 アドホック署名の配布物は、DiskLens の更新用署名が有効でも macOS が起動を拒否することがあります。[Apple の公証手順](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution) に従い、配布用 Mac に Developer ID Application 証明書と `notarytool` のキーチェーンプロファイルを用意します。次のコマンドでは、アプリと DMG の署名、Apple への公証申請、チケットの添付と検証を済ませてから配布用のチェックサムを作成します。
 
@@ -30,7 +30,7 @@ DISKLENS_DEVELOPER_ID="Developer ID Application: NAME (TEAMID)" \
 DISKLENS_NOTARY_PROFILE="DiskLens" bash macos/build.sh --test
 ```
 
-公証した場合は、このビルドの DMG と `.sha256` を Windows の署名環境に渡し、そのフォルダに対して `macos/sign.ps1` を実行します。下記の Actions 成果物のダウンロードは省略します。配布前には旧版から実際に更新し、再起動後のバージョンと DMG の取り外しを確認してください。
+Developer ID を指定したビルドでは、公証した最終 DMG 内のアプリにも同じ起動判定を行い、失敗したらビルドを中止します。このビルドの DMG と `.sha256` を Windows の署名環境に渡し、そのフォルダに対して `macos/sign.ps1` を実行します。下記の Actions 成果物のダウンロードは省略します。通常の Actions 成果物はアドホック署名で、これに更新用の `.sig` を添付しても Apple の公証は付きません。配布前には別の Mac で旧版から実際に更新し、再起動後のバージョンと DMG の取り外しを確認してください。
 
 正式版は Windows と同じタグで配布します。`macos/Info.plist` の表示バージョンをタグの数値と一致させ、ビルド番号も更新します。リリースコミットの両ジョブが成功したら、Windows の署名環境で次のように処理します。`$run` には確認済みの Actions 実行 ID を設定します。
 

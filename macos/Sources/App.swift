@@ -112,6 +112,7 @@ struct DiskLensMain {
         }
         if q.action=="cancel" {if !moving {activity?.cancel()};return}
         if q.action=="updateNotes" {updates.showNotes();return}
+        if q.action=="updateLaunchHelp" {updates.showLaunchHelp();return}
         if q.action=="updateCheck" {updates.check();return}
         if q.action=="updateCancel" {updates.cancel();return}
         guard ready,activity==nil,!moving,!updates.applying else {return}
