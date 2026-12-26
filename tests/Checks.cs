@@ -412,6 +412,14 @@ namespace DiskLens {
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
                 window=new Lens(updates:new GitHubUpdates(updates));
+                var initialSize=window.Size;
+                window.Size=new Size(initialSize.Width+50,initialSize.Height+50);
+                Require(window.Size==initialSize&&window.MinimumSize==initialSize&&window.MaximumSize==initialSize&&
+                    !window.MaximizeBox&&window.MinimizeBox&&window.FormBorderStyle==FormBorderStyle.FixedSingle,
+                    "fixed initial window with minimize and no maximize");
+                // Simulate smaller displays in the remaining layout tests.
+                window.MaximumSize=Size.Empty;
+                window.MinimumSize=new Size(540,495);
                 window.ShowInTaskbar=false;
                 window.Opacity=0;
                 window.StartPosition=FormStartPosition.Manual;

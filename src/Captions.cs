@@ -95,7 +95,7 @@ namespace DiskLens {
             Area a;
             if(known.TryGetValue(path,out a))return a;
             string s=name.ToLowerInvariant();
-            if(Path.GetDirectoryName(path).Length==3){
+            if(path.Length==name.Length+3){
                 switch(s){
                   case "windows":case "windows.old":case "boot":case "efi":case "recovery":return Area.Windows;
                   case "program files":case "program files (x86)":case "windowsapps":case "xboxgames":return Area.Programs;

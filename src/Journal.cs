@@ -94,7 +94,8 @@ namespace DiskLens {
 
         // FILE_ID_BOTH_DIR_INFO gives the file ID and all needed metadata in
         // one batched directory query. The scanner keeps its portable fallback.
-        internal static bool List(string path,List<Entry> rows,CancellationToken ct){
+        internal static bool List(string path,Entry directory,CancellationToken ct){
+            var rows=directory.Children;
             using(var h=Open(path,1)){
                 if(h.IsInvalid)return false;
                 var buf=scratch??(scratch=new byte[65536]);
@@ -106,7 +107,11 @@ namespace DiskLens {
                         if(bytes<=0||bytes>510||(bytes&1)!=0||bytes>buf.Length-p-104)return false;
                         string name=Encoding.Unicode.GetString(buf,p+104,bytes);
                         if(name.IndexOf('\uFFFD')>=0)return false;
-                        if(name!="."&&name!="..")rows.Add(new Entry{Name=name,FileId=BitConverter.ToInt64(buf,p+96),
+                        // The parent entry's timestamp can lag a just-created
+                        // child. Use the directory's own stamp for revalidation.
+                        if(name=="."&&directory.Parent!=null)
+                            directory.Stamp=BitConverter.ToInt64(buf,p+24);
+                        else if(name!="."&&name!="..")rows.Add(new Entry{Name=name,FileId=BitConverter.ToInt64(buf,p+96),
                             Attr=(FileAttributes)BitConverter.ToInt32(buf,p+56),Stamp=BitConverter.ToInt64(buf,p+24),
                             Size=BitConverter.ToInt64(buf,p+40)});
                         if(next==0)break;

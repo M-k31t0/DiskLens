@@ -13,7 +13,7 @@ using System.Linq;
 
 [assembly: AssemblyTitle("DiskLens")]
 [assembly: AssemblyProduct("DiskLens")]
-[assembly: AssemblyVersion("0.6.0.0")]
+[assembly: AssemblyVersion("0.7.0.0")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 
 namespace DiskLens {
@@ -51,9 +51,12 @@ namespace DiskLens {
             initialRoot=firstRoot??Path.GetPathRoot(Environment.SystemDirectory);
             Text="DiskLens";
             StartPosition=FormStartPosition.CenterScreen;
-            Width=1120;Height=800;MinimumSize=new System.Drawing.Size(540,495);
-            var work=Screen.PrimaryScreen.WorkingArea;
-            Width=Math.Min(Width,work.Width);Height=Math.Min(Height,work.Height);
+            FormBorderStyle=FormBorderStyle.FixedSingle;
+            MaximizeBox=false;
+            SizeGripStyle=SizeGripStyle.Hide;
+            var work=Screen.FromPoint(System.Windows.Forms.Cursor.Position).WorkingArea;
+            Size=new System.Drawing.Size(Math.Min(1120,work.Width),Math.Min(800,work.Height));
+            MinimumSize=MaximumSize=Size;
             Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
             browser.Dock=DockStyle.Fill;browser.AllowExternalDrop=false;
             Controls.Add(browser);

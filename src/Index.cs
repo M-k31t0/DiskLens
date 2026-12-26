@@ -25,8 +25,9 @@ namespace DiskLens {
         public string Kind { get { return Block || GuardedChild || Incomplete ? "protect" : Candidate ? "safe" : "review"; } }
         public string Full { get { return Parent == null ? Name : Path.Combine(Parent.Full, Name); } }
         internal Entry CopyFor(Entry parent){
-            var copy=(Entry)MemberwiseClone();
-            copy.Parent=parent;
+            var copy=new Entry{Name=Name,FileId=FileId,Attr=Attr,Stamp=Stamp,Parent=parent,
+                Area=Area,Format=Format,Share=Share,Count=Count,Size=Size,Block=Block,
+                GuardedChild=GuardedChild,Unidentified=Unidentified,Candidate=Candidate};
             if(IsDir)copy.Children=new List<Entry>(Children.Count);
             return copy;
         }
@@ -84,14 +85,29 @@ namespace DiskLens {
             uint a=GetFileAttributesW(Long(path));
             return a!=UInt32.MaxValue&&!Excluded((FileAttributes)a);
         }
+        static readonly char[] DirectionMarks={'\u202E','\u202D','\u202A','\u202B','\u2066','\u2067','\u2068','\u2069'};
         internal static bool OddName(string name){
-            return name.EndsWith(" ",StringComparison.Ordinal)||name.EndsWith(".",StringComparison.Ordinal)||name.IndexOfAny(new[]{'\u202E','\u202D','\u202A','\u202B','\u2066','\u2067','\u2068','\u2069'})>=0;
+            return name.EndsWith(" ",StringComparison.Ordinal)||name.EndsWith(".",StringComparison.Ordinal)||name.IndexOfAny(DirectionMarks)>=0;
         }
     }
 
     internal sealed class DiskIndex {
-        public readonly List<Entry> Entries=new List<Entry>(8192);
-        public readonly List<Entry> Candidates=new List<Entry>();
+        public readonly List<Entry> Entries;
+        public readonly List<Entry> Candidates;
+        private long nextCandidate=Int64.MaxValue;
+        private DiskIndex(){
+            Entries=new List<Entry>(8192);
+            Candidates=new List<Entry>();
+        }
+        // A published tree is read-only. A new token and Presentation keep
+        // navigation and staging independent even when no entries changed.
+        private DiskIndex(DiskIndex snapshot){
+            Entries=snapshot.Entries;Candidates=snapshot.Candidates;
+            Root=snapshot.Root;Bytes=snapshot.Bytes;
+            nextCandidate=snapshot.nextCandidate;
+            estimate=snapshot.estimate;
+            ReusedFolders=Entries.Count-Root.Count;
+        }
         public int Skipped;
         public long Bytes;
         public Entry Root;
@@ -131,7 +147,15 @@ namespace DiskLens {
             index.nativeIds=local&&drive.DriveFormat=="NTFS";
             if(index.nativeIds)root.FileId=Journal.FolderId(path);
             index.listings=cache;
-            if(local&&updates!=null&&old!=null&&old.Root.Name==path&&old.Root.Area==root.Area)index.changes=updates;
+            if(local&&updates!=null&&old!=null&&old.Root.Name==path&&old.Root.Area==root.Area&&
+               old.Root.Attr==root.Attr&&root.FileId==old.Root.FileId){
+                index.changes=updates;
+                if(root.FileId!=0&&updates.Dirty.Count==0&&updates.Replaced.Count==0&&!old.Root.Incomplete&&
+                   old.Skipped==0&&index.Cutoff>=old.Cutoff&&index.Cutoff<=old.nextCandidate){
+                    ct.ThrowIfCancellationRequested();
+                    return new DiskIndex(old);
+                }
+            }
             index.Walk(root,path,0,index.changes==null?null:old.Root);
             if(root.Incomplete&&root.Children.Count==0&&index.Skipped>0)
                 throw new IOException("読み取れる項目がありません。別のフォルダーを選んでください。");
@@ -145,6 +169,8 @@ namespace DiskLens {
                 if(dir.IsDir)index.Entries.AddRange(dir.Children);
                 dir.Id=i;
                 if(dir.Candidate)index.Candidates.Add(dir);
+                else if(dir.Area==Area.Temp&&dir.Stamp<index.nextCandidate&&Captions.Suggest(dir,Int64.MaxValue))
+                    index.nextCandidate=dir.Stamp;
             }
             index.Candidates.Sort(Entry.Compare);
             ct.ThrowIfCancellationRequested();
@@ -186,7 +212,8 @@ namespace DiskLens {
                 CopyBranch(old,dir,totals,ref copied);
                 AddWork(dir.Count+copied-1,dir.Size,copied);
             }else{
-                int directoryCount=ReadListing(dir,path,depth,totals);
+                bool reused;
+                int directoryCount=ReadListing(dir,path,depth,totals,out reused);
                 if(directoryCount>0){
                     lock(gate)estimate.Discover(depth+1,directoryCount);
                     ScanChildren(dir,path,depth,old,totals,directoryCount);
@@ -197,7 +224,9 @@ namespace DiskLens {
                     dir.Share=(int)Math.Round(totals.Sizes[top]*100.0/dir.Size);
                     dir.Format=(Format)top;
                 }
-                if(dir.Children.Count>1)dir.Children.Sort(Entry.Compare);
+                // The cache preserves sort order. Only child directories can
+                // have new totals without invalidating this listing.
+                if(dir.Children.Count>1&&(!reused||directoryCount>0))dir.Children.Sort(Entry.Compare);
             }
             lock(gate)estimate.End(depth,totals.Work);
             return totals;
@@ -237,7 +266,7 @@ namespace DiskLens {
                 foreach(var folder in dir.Children){
                     if(!folder.IsDir)continue;
                     cancel.ThrowIfCancellationRequested();
-                    string full=Path.Combine(path,folder.Name);
+                    string full=path.Length==3?path+folder.Name:path+"\\"+folder.Name;
                     Entry prior=null;
                     if(previous!=null&&previous.TryGetValue(folder.Name,out prior)){
                         if(prior.FileId!=folder.FileId||prior.Area!=folder.Area||prior.Attr!=folder.Attr||changes.Replaced.Contains(full))prior=null;
@@ -270,7 +299,7 @@ namespace DiskLens {
 
         private void FindListing(Entry dir,string path){
             var entries=dir.Children;
-            if(nativeIds&&Journal.List(path,entries,cancel))return;
+            if(nativeIds&&Journal.List(path,dir,cancel))return;
             entries.Clear();
             dir.Unidentified=true;
             NativeFiles.Data d;
@@ -287,12 +316,14 @@ namespace DiskLens {
                 if(Marshal.GetLastWin32Error()!=18)Skip(dir);
             }
         }
-        private int ReadListing(Entry dir,string path,int depth,Totals totals){
+        private int ReadListing(Entry dir,string path,int depth,Totals totals,out bool reused){
+            reused=false;
             if(depth>ScanEstimate.MaxDepth||path.Length>32000){Skip(dir);return 0;}
             List<Entry> rows;
             if(listings!=null&&listings.Reset.Contains(dir.FileId))dir.FreshOnly=true;
-            if(listings!=null&&!dir.FreshOnly&&listings.Folders.TryGetValue(dir.FileId,out rows)){
+            if(listings!=null&&!dir.FreshOnly&&listings.TryRead(dir.FileId,cancel,out rows)){
                 dir.Children=rows;
+                reused=true;
                 lock(gate)ReusedFolders++;
             }else{
                 if(!NativeFiles.Accessible(path)){Skip(dir);return 0;}
@@ -307,18 +338,19 @@ namespace DiskLens {
                 if(NativeFiles.Excluded(child.Attr)||NativeFiles.OddName(child.Name)){Skip(dir);continue;}
                 if(child.FileId==0)dir.Unidentified=true;
                 child.Parent=dir;child.Area=dir.Area;
-                dir.Children[kept++]=child;
+                if(kept!=i)dir.Children[kept]=child;
+                kept++;
                 if((child.Attr&FileAttributes.Directory)!=0){
                     child.Children=new List<Entry>();child.Size=0;
                     child.FreshOnly=dir.FreshOnly;
-                    string full=Path.Combine(path,child.Name);
+                    string full=path.Length==3?path+child.Name:path+"\\"+child.Name;
                     child.Area=Captions.Resolve(full,child.Name,dir.Area);
                     child.Block=full.Length>247||Captions.Locked(child,full)||!fixedDisk;
                     folders++;
                 }else{
                     child.Count=1;child.Format=Captions.TypeOf(child.Name);
                     child.Block=path.Length+(path.Length==3?0:1)+child.Name.Length>247||Captions.Locked(child,null)||!fixedDisk;
-                    child.Candidate=!child.Block&&Captions.Suggest(child,Cutoff);
+                    child.Candidate=child.Area==Area.Temp&&!child.Block&&Captions.Suggest(child,Cutoff);
                     totals.Sizes[(int)child.Format]+=child.Size;
                     dir.Size+=child.Size;dir.Count++;dir.GuardedChild|=child.Block;
                     bytes+=child.Size;

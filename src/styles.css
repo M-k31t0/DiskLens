@@ -101,10 +101,15 @@ html,body{margin:0;background:var(--paper)}
 #disklens-win #dl-update-progress{width:100%;accent-color:var(--action);height:9px;margin-top:14px}
 #disklens-win #dl-update-notes{font-size:13px;display:inline-flex;align-items:center;gap:3px;padding:6px 4px;margin-top:6px;color:var(--action)}
 #disklens-win #dl-update-notes svg{width:13px;height:13px}
-#disklens-win .dl-update-actions{margin-top:20px;display:flex;align-items:center;justify-content:center;gap:10px}
-#disklens-win .dl-update-actions button{font-size:14px;border-radius:22px;padding:9px 18px;background:var(--soft);white-space:nowrap;font-weight:550;text-align:center;flex:1}
+#disklens-win .dl-update-actions{margin-top:20px;display:flex;align-items:stretch;gap:10px}
+#disklens-win .dl-update-actions button{
+  flex:1 1 0;min-width:0;min-height:40px;border-radius:22px;padding:8px 6px;
+  background:var(--soft);font-size:14px;font-weight:550;line-height:1.4;text-align:center;text-wrap:balance;
+}
 #disklens-win :is(#dl-update-close,#dl-update-later):hover{background:var(--pressed)}
-#disklens-win #dl-update-go{color:#fff;background:#0071e3;flex:1.7}
+#disklens-win #dl-update-go{color:#fff;background:#0071e3}
+#disklens-win .dl-update-actions button:focus-visible{outline-offset:-3px}
+#disklens-win #dl-update-go:focus-visible{outline-color:#fff}
 #disklens-win #dl-update-go:enabled:hover{background:#0066ce}
 #disklens-win #dl-update-go:active{background:#0058b5}
 #disklens-win #dl-count:empty{display:none}

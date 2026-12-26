@@ -54,7 +54,10 @@ namespace DiskLens {
             Require(updates.Checks==1,"automatic check on startup");
             await Hit(".dl-update");
             await Wait("document.querySelector('#dl-updates').open");
+            Require(await JS("document.querySelector('#dl-update-message').hidden&&!document.querySelector('#dl-update-message').textContent")=="true","current version hides extra copy");
             await Shot("updates-current");
+            var sizes=await JS("[...document.querySelectorAll('.dl-update-actions button')].map(b=>[b.offsetWidth,b.offsetHeight])");
+            Require(await JS("(()=>{const [a,b]=document.querySelectorAll('.dl-update-actions button');return a.offsetWidth===b.offsetWidth&&a.offsetHeight===b.offsetHeight&&a.offsetHeight>=40})()")=="true","equal update buttons "+sizes);
             updates.Mode="offline";
             await Hit("#dl-update-go");
             await Wait("document.querySelector('#dl-update-message').textContent.includes('接続')");

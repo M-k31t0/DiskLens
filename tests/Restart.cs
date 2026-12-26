@@ -58,6 +58,9 @@ namespace DiskLens {
             double fullMs=timer.Elapsed.TotalMilliseconds;
             Check(scan.Entries.Select(Fingerprint).SequenceEqual(full.Entries.Select(Fingerprint)),"all paths, byte counts, protections and formats agree with manual full scan");
             if(cursor!=null){
+                var stable=DiskIndex.Build(root,token,null,scan.ScanWork,scan,new Changes());
+                Check(stable!=scan&&stable.Token!=scan.Token&&stable.Entries==scan.Entries&&stable.Bytes==scan.Bytes,
+                      "clean refresh retains the immutable tree with a new token");
                 Check(new FileInfo(Path.Combine(home,@"cache\LastScan.bin")).Length>1048576,"cache spans multiple protected blocks");
                 Check(!cursor.Read(root,cursor.Serial,cursor.Id+1,cursor.Next,token),"foreign journal rejected");
                 Check(!cursor.Read(root,cursor.Serial,cursor.Id,cursor.First-1,token),"lost journal history rejected");
@@ -67,8 +70,16 @@ namespace DiskLens {
                 var delta=DiskIndex.Build(root,token,null,work,cache:lists);
                 var deltaMs=timer.Elapsed.TotalMilliseconds;
                 Check(delta.ReusedFolders>2300&&delta.Bytes==full.Bytes,"repeat with encrypted cache");
+                Check(delta.Entries.Select(Fingerprint).SequenceEqual(full.Entries.Select(Fingerprint)),"unchanged reload matches every record");
                 Log(String.Format("Full {0:F1} ms, reload including decryption {1:F1} ms, reused {2}",fullMs,deltaMs,delta.ReusedFolders));
                 string path=Path.Combine(home,@"cache\LastScan.bin");
+                using(var file=File.Open(path,FileMode.Open,FileAccess.ReadWrite)){
+                    file.Position=file.Length-1;
+                    int end=file.ReadByte();
+                    file.Position=file.Length-1;
+                    file.WriteByte((byte)(end^1));
+                }
+                Check(store.Load(root,Journal.Capture(root),token,out work)==null,"authentication failure rejects the entire cache");
                 using(var file=File.OpenWrite(path))file.SetLength(file.Length-13);
                 Check(store.Load(root,Journal.Capture(root),token,out work)==null,"damaged cache ignored");
             }

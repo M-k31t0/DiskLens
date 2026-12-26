@@ -13,7 +13,12 @@ namespace DiskLens {
         internal const int MaxSize=64*1024*1024;
         internal const int SignatureSize=384;
         internal const string PublicModulus="6kKSSRrpZpyKGDxluV4MjFiZlhDsOHlvrcyQGpbLeetAWxQ0psDWWZz0WtMacXY25frCR+WjWiVZ+QziZTJw5XSJ5Cu1xSd2xJthetYchPB8Aq0wuAf4mF8gHCyzoaNPR3ubYGemeQOesBxY0kkMZ6cs4OXvEz5hTrrUyyYAAIU1vzVNR3xidE+1dyN//A32+RxpSfnWzpEh2j1YEidlKU1zAeA2bp9PjE8FRKdNpz+0STJZ62XEjgAsoVhXscZmHW2TCj3PfkFpQtZFJZbOsvAcrWP81muOlpthrUXa3HseASMd9enhCKagq0DZOjV4B6Ta4tXDp+xnNdI/Y/liyUNVb9DCcFFIjAZ/KgyEulXec8s27+wXkMPtwuvK7kRkLvm1b9ISEg3xx70Ej4j/j8EXABqHn+nXI9Zr00odYhB22pIRQZgIZ2I/1fmNs22WvtCU5gm452OEXVM2d7d7ftla0TR2o57qW1GOjtvaBm3suC0SfrNyM47lczzRBCEZ";
+#if DISKLENS_TESTS
+        // Mock downloads must never share the live updater's files or install path.
+        internal static readonly string Home=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"MockUpdates");
+#else
         internal static readonly string Home=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"DiskLens");
+#endif
         internal static readonly string Installation=Path.Combine(Home,@"App\DiskLens.exe");
         internal static readonly string Inbox=Path.Combine(Home,"Updates");
         internal static readonly Version Current=Version.Parse(Assembly.GetExecutingAssembly().GetName().Version.ToString(3));

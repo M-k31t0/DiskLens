@@ -50,7 +50,10 @@ $flags=@('/nologo','/optimize+','/codepage:65001','/platform:x64',"/target:$kind
     "/r:$dest/Microsoft.Web.WebView2.Core.dll","/r:$dest/Microsoft.Web.WebView2.WinForms.dll",
     '/resource:src/index.html,index.html','/resource:src/styles.css,styles.css','/resource:src/app.js,app.js')
 $source=@(Get-ChildItem -LiteralPath src -Filter '*.cs' | ForEach-Object {$_.FullName})
-if($Tests){$source+=@((Join-Path $PSScriptRoot 'tests/Checks.cs'),(Join-Path $PSScriptRoot 'tests/Updates.cs'))}
+if($Tests){
+    $flags+='/define:DISKLENS_TESTS'
+    $source+=@((Join-Path $PSScriptRoot 'tests/Checks.cs'),(Join-Path $PSScriptRoot 'tests/Updates.cs'))
+}
 & $compiler @flags @source
 if($LASTEXITCODE -ne 0){throw 'Compilation failed'}
 Write-Output $output
