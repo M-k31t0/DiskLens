@@ -78,6 +78,13 @@ final class ListingCache {
         let context=LAContext()
         context.interactionNotAllowed=true
         query[kSecUseAuthenticationContext as String]=context
+        // Ad-hoc updates change the code identity. The file-based macOS
+        // keychain can prompt for the previous build's key despite LAContext.
+        // Cache lookups run on the serial scan queue and must never wait for UI.
+        var previous=DarwinBoolean(false)
+        guard SecKeychainGetUserInteractionAllowed(&previous)==errSecSuccess,
+              SecKeychainSetUserInteractionAllowed(false)==errSecSuccess else {return nil}
+        defer {SecKeychainSetUserInteractionAllowed(previous.boolValue)}
         let result=SecItemCopyMatching(query as CFDictionary,&stored)
         if result==errSecSuccess,let bytes=stored as? Data,bytes.count==32 {return SymmetricKey(data:bytes)}
         guard result==errSecItemNotFound else {return nil}

@@ -2,10 +2,23 @@
 
 ## Mac 版
 
-macOS 15 と Xcode 16.4 のツールチェーン、Python 3 で確認しています。リポジトリのルートから `bash macos/build.sh --test` を実行すると、arm64 と x86_64 のコードを含む macOS 13 以降向けのアプリを作り、テスト後に `build/DiskLens-macOS-universal.dmg` と SHA-256 を生成します。画面テストにはログイン済みのデスクトップが必要です。ビルドのみの場合は `--test` を省略できます。
+macOS 15 と Xcode 16.4 のツールチェーン、Python 3 で確認しています。リポジトリのルートから `bash macos/build.sh --test` を実行すると、arm64 と x86_64 のコードを含む macOS 13 以降向けのアプリを作り、`build/DiskLens-macOS-universal.dmg` を作成し、テスト後に SHA-256 を生成します。画面テストにはログイン済みのデスクトップが必要です。ビルドのみの場合は `--test` を省略できます。
 
 - `macos/Sources` が AppKit、WebKit、スキャン、保護判定、FSEvents、Finder、ゴミ箱、アップデートを担当します。`macos/resources.py` が Windows と共通の HTML、CSS、JavaScript と更新用公開鍵をアプリに同梱します。
-- `macos/Tests.swift` が一時フォルダに作ったサンプルでスキャン結果、移動前の再確認、暗号化キャッシュ、公開鍵、実際の WebKit 上のクリック操作などを確認します。GitHub Actions では Appleシリコンと Intel の両方でテストし、Appleシリコン環境で作った共通 DMG を保存します。DMG はマウント後にコード署名と両方のアーキテクチャを確認します。アプリにはアドホック署名が付きます。Developer ID 署名と公証は含みません。
+- `macos/Tests.swift` が一時フォルダに作ったサンプルでスキャン結果、移動前の再確認、暗号化キャッシュ、公開鍵、実際の WebKit 上のクリック操作などを確認します。GitHub Actions では Appleシリコンと Intel の両方でテストし、Appleシリコン環境で作った共通 DMG を保存します。DMG はマウント後にコード署名と両方のアーキテクチャを確認します。既定のローカルビルドと CI にはアドホック署名が付きます。実際の DMG を使い、隔離したテスト用アプリの置き換え、バージョン不一致の拒否、起動失敗時の復旧も検査します。
+
+### Mac の自動更新と配布署名
+
+`Updates.swift` が公開鍵で配布署名を確認し、ダウンロードしたデータの SHA-256 を照合します。`UpdateInstall.swift` が DMG を読み取り専用でマウントし、同じボリュームの一時領域に新版をコピーして、識別子、バージョン、コード署名を検査します。アプリを丸ごと交換し、新しい AppKit プロセスの起動完了を確認してから旧版を終了します。起動に失敗した場合は旧版に戻します。
+
+アドホック署名の配布物は、DiskLens の更新用署名が有効でも macOS が起動を拒否することがあります。[Apple の公証手順](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution) に従い、配布用 Mac に Developer ID Application 証明書と `notarytool` のキーチェーンプロファイルを用意します。次のコマンドでは、アプリと DMG の署名、Apple への公証申請、チケットの添付と検証を済ませてから配布用のチェックサムを作成します。
+
+```sh
+DISKLENS_DEVELOPER_ID="Developer ID Application: NAME (TEAMID)" \
+DISKLENS_NOTARY_PROFILE="DiskLens" bash macos/build.sh --test
+```
+
+公証した場合は、このビルドの DMG と `.sha256` を Windows の署名環境に渡し、そのフォルダに対して `macos/sign.ps1` を実行します。下記の Actions 成果物のダウンロードは省略します。配布前には旧版から実際に更新し、再起動後のバージョンと DMG の取り外しを確認してください。
 
 正式版は Windows と同じタグで配布します。`macos/Info.plist` の表示バージョンをタグの数値と一致させ、ビルド番号も更新します。リリースコミットの両ジョブが成功したら、Windows の署名環境で次のように処理します。`$run` には確認済みの Actions 実行 ID を設定します。
 

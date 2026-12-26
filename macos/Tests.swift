@@ -156,6 +156,37 @@ struct MacChecks {
         try expect(MacUpdates.newer("v0.10.0",than:"0.9.0") && !MacUpdates.newer("v1.0.0-beta",than:"0.6.0"),"stable release ordering")
         return root
     }
+    @MainActor static func checkInstaller(_ base: String) async throws {
+        let target=URL(fileURLWithPath:base).appendingPathComponent("テスト DiskLens.app")
+        let contents=target.appendingPathComponent("Contents")
+        let info=contents.appendingPathComponent("Info.plist")
+        let dmg=try Data(contentsOf:URL(fileURLWithPath:"build/"+MacUpdates.asset))
+        let version=Bundle.main.infoDictionary!["CFBundleShortVersionString"] as! String
+        var old=Bundle.main.infoDictionary!
+        old["CFBundleShortVersionString"]="0.0.0"
+        try fm.createDirectory(at:contents,withIntermediateDirectories:true)
+        let original=try PropertyListSerialization.data(fromPropertyList:old,format:.xml,options:0)
+        try original.write(to:info)
+        var launches=0
+        func apply(_ expected:String,remove:Bool=false,fail:Bool=false) async throws {
+            try await MacInstaller.install(dmg,version:expected,current:"0.0.0",at:target){ url in
+                guard url == target, fm.isExecutableFile(atPath:url.appendingPathComponent("Contents/MacOS/DiskLens").path)
+                    else {throw Failure("Unexpected relaunch target")}
+                launches+=1
+                if remove {try fm.moveItem(at:url,to:url.deletingLastPathComponent().appendingPathComponent("rejected.app"))}
+                if fail {throw URLError(.cannotOpenFile)}
+            }
+        }
+        do {try await apply("999.999.99999")} catch is Failure {}
+        try expect(launches==0 && (try? Data(contentsOf:info))==original,"mismatched DMG version leaves original intact")
+        for remove in [false,true] {
+            do {try await apply(version,remove:remove,fail:true)} catch is Failure {}
+            try expect(launches==(remove ? 2:1) && (try? Data(contentsOf:info))==original,
+                       "restore previous app after failed launch, removed=\(remove)")
+        }
+        try await apply(version)
+        try expect(launches==3 && (try? Data(contentsOf:info)) != original,"install verified app at original path before relaunch")
+    }
     @MainActor static func checkUI(_ app: AppController) async throws {
         let window=app.window!
         try expect(!window.styleMask.contains(.resizable) && window.styleMask.contains(.miniaturizable)
@@ -230,14 +261,26 @@ struct MacChecks {
         app.send(["type":"update","status":"available","current":"0.8.0","latest":"0.9.0","installed":true,"percent":0,"bytes":500000,"text":""])
         try await wait("document.querySelector('.dl-update.dl-new')")
         app.updatePanel()
-        try await wait("document.querySelector('#dl-updates').open && document.querySelector('#dl-update-go').textContent==='ダウンロード' && document.querySelector('#dl-update-message').textContent.includes('ディスクイメージ')")
+        try await wait("document.querySelector('#dl-updates').open && document.querySelector('#dl-update-go').textContent==='更新して再起動' && document.querySelector('#dl-update-message').textContent.includes('再起動')")
+        let event:Payload=["type":"update","current":"0.8.0","latest":"0.9.0","installed":true,"percent":50,"bytes":500000,"text":""]
+        for state in ["downloading","installing","error"] {
+            app.send(event.merging(["status":state]){_,new in new})
+            switch state {
+            case "downloading":
+                try await wait("!document.querySelector('#dl-update-progress').hidden && document.querySelector('#dl-update-later').textContent==='ダウンロードを中止'")
+            case "installing":
+                try await wait("document.querySelector('#dl-update-title').textContent==='アップデート中' && [...document.querySelectorAll('#dl-updates button')].every(b=>b.hidden)")
+            default:
+                try await wait("document.querySelector('#dl-update-go').textContent==='再確認' && !document.querySelector('#dl-update-later').hidden")
+            }
+        }
         try await click("#dl-update-later")
         try await wait("!document.querySelector('#dl-updates').open")
-        try expect(true,"Mac update notice and dismissal")
+        try expect(true,"Mac update notice, cancellation controls, installation lock and retry")
         try expect(try await js("document.documentElement.scrollWidth<=innerWidth+1") as? Bool == true,"macOS WebKit chart, inspector, basket, navigation")
     }
     @MainActor static func main(){
-        let base=childPath(home,"DiskLens-Test-"+UUID().uuidString.prefix(8))
+        let base=childPath(fm.currentDirectoryPath,"build/DiskLens-Test-"+UUID().uuidString.prefix(8))
         do {
             guard !fm.fileExists(atPath:base) else {throw Failure("unexpected test path")}
             try fm.createDirectory(atPath:base,withIntermediateDirectories:false)
@@ -251,13 +294,14 @@ struct MacChecks {
                 Task { @MainActor in
                     do {
                         try await checkUI(controller)
+                        try await checkInstaller(base)
                         try fm.removeItem(atPath:base)
                         print("ALL MAC CHECKS PASSED")
                         exit(0)
                     }catch{print(error);exit(1)}
                 }
             }
-            DispatchQueue.main.asyncAfter(deadline:.now()+40){print("FAILED: timed out waiting for WKWebView");exit(2)}
+            DispatchQueue.main.asyncAfter(deadline:.now()+80){print("FAILED: timed out waiting for WKWebView");exit(2)}
             withExtendedLifetime(controller){app.run()}
         }catch{print(error);exit(1)}
     }

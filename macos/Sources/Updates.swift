@@ -19,6 +19,8 @@ private final class Redirects: NSObject, URLSessionTaskDelegate {
     private let send: (Payload)->Void
     private var timer: Timer?
     private var job: Task<Void,Never>?
+    private(set) var applying=false
+    private(set) var installing=false
     private var offer: (version:String,digest:String,size:Int)?
     private let session: URLSession
     init(_ send: @escaping (Payload)->Void){
@@ -79,13 +81,13 @@ private final class Redirects: NSObject, URLSessionTaskDelegate {
     }
     func check(){
         if job != nil {return}
+        offer=nil
         status("checking")
         job=Task {
             defer {job=nil}
             do {
                 let data=try await get("https://api.github.com/repos/M-k31t0/DiskLens/releases/latest")
                 let release=try JSONDecoder().decode(Release.self,from:data)
-                offer=nil
                 guard !release.draft,!release.prerelease,Self.newer(release.tag_name,than:current) else {status("current");return}
                 let address=site+"/download/"+release.tag_name+"/"+Self.asset
                 guard let dmg=release.assets.first(where:{$0.name==Self.asset && $0.state=="uploaded"}),
@@ -108,26 +110,33 @@ private final class Redirects: NSObject, URLSessionTaskDelegate {
               let key=SecKeyCreateWithData(der as CFData,options as CFDictionary,nil) else {return false}
         return SecKeyVerifySignature(key,.rsaSignatureMessagePKCS1v15SHA256,payload as CFData,signature as CFData,nil)
     }
-    func cancel(){job?.cancel()}
+    func cancel(){if applying && !installing {job?.cancel()}}
     func fetch(_ requested:String?){
         guard let offer=offer,requested==offer.version,job==nil else {return}
+        applying=true
         status("downloading")
         job=Task {
-            defer {job=nil}
+            defer {job=nil;applying=false;installing=false}
             do {
                 let address=site+"/download/v"+offer.version+"/"+Self.asset
                 let signature=try await get(address+".sig",size:384)
                 guard Self.authentic(version:offer.version,digest:offer.digest,signature:signature) else {throw URLError(.cannotDecodeContentData)}
                 let data=try await get(address,size:offer.size,progress:true)
                 try Task.checkCancellation()
+                status("downloading",percent:100)
                 let hash=SHA256.hash(data:data).map{String(format:"%02x",$0)}.joined()
                 guard hash==offer.digest else {throw URLError(.cannotDecodeContentData)}
-                let dest=fm.temporaryDirectory.appendingPathComponent("DiskLens-"+UUID().uuidString+".dmg")
-                try data.write(to:dest,options:.withoutOverwriting)
-                guard NSWorkspace.shared.open(dest) else {throw URLError(.cannotOpenFile)}
-                status("available","ディスクイメージを開きました。DiskLens を終了してからアプリケーションへドラッグしてください。")
+                installing=true
+                status("installing")
+                try await MacInstaller.install(data,version:offer.version,current:current,
+                                               at:Bundle.main.bundleURL,launch:MacInstaller.relaunch)
+                installing=false
+                NSApp.terminate(nil)
             }catch{
                 if Task.isCancelled {status("available","ダウンロードを中止しました。")}
+                else if installing {
+                    status("error",(error as? Failure)?.reason ?? "更新を適用できませんでした。空き容量と書き込み権限を確認してください。")
+                }
                 else {status("error","ダウンロードまたは検証に失敗したため、更新を中止しました。")}
             }
         }

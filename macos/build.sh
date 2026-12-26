@@ -17,10 +17,38 @@ for arch in arm64 x86_64; do
   xcrun swiftc "${flags[@]}" -target "$arch-apple-macos13.0" -O -whole-module-optimization macos/Sources/*.swift -o "$work/DiskLens-$arch"
 done
 lipo -create "$work/DiskLens-arm64" "$work/DiskLens-x86_64" -output "$bin"
-lipo "$bin" -verify_arch arm64 x86_64
+verify_universal() {
+  lipo "$1" -verify_arch arm64
+  lipo "$1" -verify_arch x86_64
+}
+verify_universal "$bin"
 lipo -info "$bin"
-codesign --force --sign - --timestamp=none --options runtime "$app"
+# Local/CI builds use ad-hoc signing. A distribution build requires both
+# credentials and must fail rather than silently falling back to ad-hoc.
+identity=${DISKLENS_DEVELOPER_ID:-}
+profile=${DISKLENS_NOTARY_PROFILE:-}
+if [[ -n "$identity" || -n "$profile" ]]; then
+  if [[ "$identity" != "Developer ID Application: "* || -z "$profile" ]]; then
+    echo "Set DISKLENS_DEVELOPER_ID and DISKLENS_NOTARY_PROFILE together." >&2
+    exit 1
+  fi
+  codesign --force --sign "$identity" --timestamp --options runtime "$app"
+else
+  codesign --force --sign - --timestamp=none --options runtime "$app"
+fi
 codesign --verify --deep --strict --verbose=2 "$app"
+mkdir "$work/volume"
+ditto "$app" "$work/volume/DiskLens.app"
+ln -s /Applications "$work/volume/Applications"
+dmg="$PWD/build/DiskLens-macOS-universal.dmg"
+hdiutil create -quiet -ov -volname DiskLens -srcfolder "$work/volume" -fs HFS+ -format UDZO "$dmg"
+if [[ -n "$identity" ]]; then
+  codesign --sign "$identity" --timestamp "$dmg"
+  xcrun notarytool submit "$dmg" --keychain-profile "$profile" --wait
+  xcrun stapler staple "$dmg"
+  xcrun stapler validate "$dmg"
+fi
+hdiutil verify "$dmg"
 if [[ "${1:-}" == "--test" ]]; then
   checks="$work/Checks.app"
   ditto "$app" "$checks"
@@ -28,17 +56,11 @@ if [[ "${1:-}" == "--test" ]]; then
   codesign --force --sign - --timestamp=none "$checks"
   "$checks/Contents/MacOS/DiskLens"
 fi
-mkdir "$work/volume"
-ditto "$app" "$work/volume/DiskLens.app"
-ln -s /Applications "$work/volume/Applications"
-dmg="$PWD/build/DiskLens-macOS-universal.dmg"
-hdiutil create -quiet -ov -volname DiskLens -srcfolder "$work/volume" -fs HFS+ -format UDZO "$dmg"
-hdiutil verify "$dmg"
 mkdir "$work/mount"
 hdiutil attach -readonly -nobrowse -mountpoint "$work/mount" "$dmg"
 trap 'hdiutil detach "$work/mount" -quiet' EXIT
 codesign --verify --deep --strict "$work/mount/DiskLens.app"
 test "$(readlink "$work/mount/Applications")" = "/Applications"
-lipo "$work/mount/DiskLens.app/Contents/MacOS/DiskLens" -verify_arch arm64 x86_64
+verify_universal "$work/mount/DiskLens.app/Contents/MacOS/DiskLens"
 cd build
 shasum -a 256 DiskLens-macOS-universal.dmg | tee DiskLens-macOS-universal.dmg.sha256

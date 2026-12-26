@@ -787,7 +787,7 @@
       title='DiskLens '+latest+' が利用できます';
       if(busy)body='スキャンや整理が完了してから更新できます。';
       else if(info?.staged?.length)body='整理リストを空にしてから更新してください。';
-      else if(!body)body=mac?'署名を確認してディスクイメージを開きます。DiskLens を終了し、アプリケーションにドラッグしてください。':installed?'更新をダウンロードして、DiskLens を再起動します。':
+      else if(!body)body=mac||installed?'更新をダウンロードして、DiskLens を再起動します。':
           'インストール版に切り替えて起動します。現在のポータブル版はそのまま残ります。';
     }else if(status==='current'){
       title='最新バージョンです';
@@ -796,10 +796,10 @@
       title=percent===100?'更新ファイルを確認中':'ダウンロード中';
       body=percent+'%  ·  '+pretty(bytes);
     }else if(installing){
-      title='アップデートを開始します';
+      title=mac?'アップデート中':'アップデートを開始します';
       body='完了後に DiskLens を再起動します。';
     }else if(status==='error'){
-      title='更新を確認できませんでした';
+      title=mac&&latest?'アップデートできませんでした':'更新を確認できませんでした';
     }else{
       title='アップデートを確認中…';
       body='GitHub の最新リリースを確認しています。';
@@ -816,7 +816,7 @@
     updateLater.textContent=downloading?'ダウンロードを中止':available?'後で':'閉じる';
     updateGo.hidden=working||status==='checking';
     updateGo.disabled=available&&!ready;
-    updateGo.textContent=available?(mac?'ダウンロード':installed?'更新して再起動':'インストール版に更新'):'再確認';
+    updateGo.textContent=available?(mac||installed?'更新して再起動':'インストール版に更新'):'再確認';
   }
   sheet.addEventListener('click',e=>{
     e.stopPropagation();

@@ -13,7 +13,7 @@ struct DiskLensMain {
 }
 #endif
 
-@MainActor final class AppController: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavigationDelegate {
+@MainActor final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMessageHandler, WKNavigationDelegate {
     var window: NSWindow!
     var web: WKWebView!
     var model: Browser?
@@ -41,6 +41,7 @@ struct DiskLensMain {
             area.size.height=min(area.height,available.height)
         }
         window=NSWindow(contentRect:area,styleMask:style,backing:.buffered,defer:false)
+        window.delegate=self
         window.title="DiskLens"
         window.contentMinSize=area.size
         window.contentMaxSize=area.size
@@ -66,12 +67,13 @@ struct DiskLensMain {
               let page=try? String(contentsOf:file,encoding:.utf8) else {fail("画面を読み込めません。アプリを入れ直してください。"); return}
         web.loadHTMLString(page,baseURL:nil)
     }
+    func windowShouldClose(_ sender:NSWindow)->Bool {!updates.installing}
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {true}
     func applicationWillTerminate(_ notification:Notification) {
         if let monitor=sideButtonMonitor {NSEvent.removeMonitor(monitor)}
     }
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        if moving {return .terminateCancel}
+        if moving || updates.installing {return .terminateCancel}
         activity?.cancel()
         return .terminateNow
     }
@@ -109,9 +111,9 @@ struct DiskLensMain {
         if q.action=="updateNotes" {updates.showNotes();return}
         if q.action=="updateCheck" {updates.check();return}
         if q.action=="updateCancel" {updates.cancel();return}
-        guard ready,activity==nil,!moving else {return}
+        guard ready,activity==nil,!moving,!updates.applying else {return}
         if q.action=="updateApply" {
-            if model?.staged.isEmpty != false {updates.fetch(q.mode)}
+            if model?.staged.isEmpty != false,window.attachedSheet==nil {updates.fetch(q.mode)}
             return
         }
         if q.action=="drives" {send(["type":"drives","system":home,"drives":volumes()]);return}
@@ -150,7 +152,7 @@ struct DiskLensMain {
         return alert.runModal() == .alertSecondButtonReturn
     }
     @objc func chooseFolder(){
-        guard ready,activity==nil,!moving,window.attachedSheet==nil else {return}
+        guard ready,activity==nil,!moving,!updates.applying,window.attachedSheet==nil else {return}
         let panel=NSOpenPanel()
         panel.canChooseFiles=false;panel.canChooseDirectories=true;panel.allowsMultipleSelection=false
         panel.prompt="スキャン"
@@ -259,7 +261,7 @@ struct DiskLensMain {
     }
 
     @objc func rescan(_ sender: NSMenuItem) {
-        guard let m=model,activity==nil,!moving,window.attachedSheet==nil,confirmScan() else {return}
+        guard let m=model,activity==nil,!moving,!updates.applying,window.attachedSheet==nil,confirmScan() else {return}
         scan(m.scan.root,force:sender.tag==1)
     }
     @objc func updatePanel(){
