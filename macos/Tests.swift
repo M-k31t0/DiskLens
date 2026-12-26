@@ -128,6 +128,10 @@ struct MacChecks {
         return root
     }
     @MainActor static func checkUI(_ app: AppController) async throws {
+        let window=app.window!
+        try expect(!window.styleMask.contains(.resizable) && window.styleMask.contains(.miniaturizable)
+            && window.contentMinSize==window.contentMaxSize && window.collectionBehavior.contains(.fullScreenNone)
+            && window.standardWindowButton(.zoomButton)?.isEnabled != true,"fixed window with minimize and no fullscreen")
         // Public signature from the v0.6.0 Windows release. Verify the shared
         // signing key, then check that the exact same signature fails on a DMG.
         let digest="e23afeaee14201e6e9f6dec91a48914521a975a026e7fb589a20b91e9299b7c9"
@@ -158,6 +162,9 @@ struct MacChecks {
         try await wait("document.querySelectorAll('[data-sector]').length===6")
         app.send(["type":"update","status":"current","current":"0.7.0","latest":"","installed":true,"percent":0,"bytes":0,"text":""])
         try await shot("mac-chart")
+        app.updatePanel()
+        try await wait("document.querySelector('#dl-updates').open && document.querySelector('#dl-update-message').hidden && !document.querySelector('#dl-update-message').textContent")
+        try await click("#dl-update-later")
         try await click(".dl-view")
         try await wait("document.querySelectorAll('.dl-row').length===6 && document.querySelector('.dl-row .dl-protect')")
         try await wait("!!document.querySelector('[aria-label=\"Finder で表示\"]')")

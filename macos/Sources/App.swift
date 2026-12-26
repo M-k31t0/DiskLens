@@ -32,17 +32,26 @@ struct DiskLensMain {
         config.websiteDataStore = .nonPersistent()
         config.userContentController.add(self,name:"disklens")
         config.preferences.javaScriptCanOpenWindowsAutomatically=false
-        let area=NSRect(x:0,y:0,width:1120,height:760)
-        window=NSWindow(contentRect:area,styleMask:[.titled,.resizable,.closable,.miniaturizable],backing:.buffered,defer:false)
+        let style:NSWindow.StyleMask=[.titled,.closable,.miniaturizable]
+        var area=NSRect(x:0,y:0,width:1120,height:760)
+        if let frame=NSScreen.main?.visibleFrame {
+            let available=NSWindow.contentRect(forFrameRect:frame,styleMask:style)
+            area.size.width=min(area.width,available.width)
+            area.size.height=min(area.height,available.height)
+        }
+        window=NSWindow(contentRect:area,styleMask:style,backing:.buffered,defer:false)
         window.title="DiskLens"
-        window.minSize=NSSize(width:540,height:495)
+        window.contentMinSize=area.size
+        window.contentMaxSize=area.size
+        window.collectionBehavior=[.fullScreenNone]
+        window.standardWindowButton(.zoomButton)?.isEnabled=false
+        window.isRestorable=false
         window.isReleasedWhenClosed=false
         web=WKWebView(frame:area,configuration:config)
         web.navigationDelegate=self
         web.allowsBackForwardNavigationGestures=false
         window.contentView=web
         window.center()
-        if testRoot==nil {window.setFrameAutosaveName("DiskLensMain")}
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps:true)
         guard let file=Bundle.main.url(forResource:"interface",withExtension:"html"),
@@ -270,9 +279,6 @@ struct DiskLensMain {
         }
         let win=section("ウインドウ")
         win.addItem(withTitle:"しまう",action:#selector(NSWindow.performMiniaturize(_:)),keyEquivalent:"m")
-        win.addItem(withTitle:"拡大／縮小",action:#selector(NSWindow.performZoom(_:)),keyEquivalent:"")
-        let fullscreen=win.addItem(withTitle:"フルスクリーン",action:#selector(NSWindow.toggleFullScreen(_:)),keyEquivalent:"f")
-        fullscreen.keyEquivalentModifierMask=[.command,.control]
         NSApp.windowsMenu=win;NSApp.mainMenu=bar
     }
 }

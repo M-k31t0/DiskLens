@@ -754,7 +754,7 @@
           'インストール版に切り替えて起動します。現在のポータブル版はそのまま残ります。';
     }else if(status==='current'){
       title='最新バージョンです';
-      body='起動時と、その後は6時間ごとに GitHub で最新の正式版を確認します。';
+      body='';
     }else if(downloading){
       title=percent===100?'更新ファイルを確認中':'ダウンロード中';
       body=percent+'%  ·  '+pretty(bytes);
@@ -769,6 +769,7 @@
     }
     $('#dl-update-title').textContent=title;
     $('#dl-update-message').textContent=body;
+    $('#dl-update-message').hidden=!body;
     const bar=$('#dl-update-progress');
     bar.hidden=!downloading;
     bar.value=percent||0;
