@@ -46,6 +46,13 @@ struct MacChecks {
             print("PERF delta \(n) reload \(Int((loaded-start)*1000)) ms, total \(Int((now()-start)*1000)) ms, reused \(delta.reused)")
             let reference=Scan(root:root)
             try reference.build()
+            let memoryStart=now()
+            let repeatScan=Scan(root:root)
+            repeatScan.cache=ListingCache(root,file,key,"bench",false,original.cache!.current)
+            try repeatScan.build()
+            print("PERF refresh \(n) total \(Int((now()-memoryStart)*1000)) ms, reused \(repeatScan.reused)")
+            try expect(repeatScan.items[0].bytes==reference.items[0].bytes &&
+                repeatScan.items[0].count==reference.items[0].count,"memory refresh agrees with full scan")
             try expect(delta.items.count==reference.items.count && delta.items[0].bytes==492000+n*3997 &&
                 zip(delta.items,reference.items).allSatisfy{ a,b in
                     a.record==b.record && a.parent==b.parent && a.bytes==b.bytes && a.count==b.count &&
@@ -149,7 +156,7 @@ struct MacChecks {
         }
         try await wait("document.querySelectorAll('.dl-label').length===6")
         try await wait("document.querySelectorAll('[data-sector]').length===6")
-        app.send(["type":"update","status":"current","current":"0.6.0","latest":"","installed":true,"percent":0,"bytes":0,"text":""])
+        app.send(["type":"update","status":"current","current":"0.7.0","latest":"","installed":true,"percent":0,"bytes":0,"text":""])
         try await shot("mac-chart")
         try await click(".dl-view")
         try await wait("document.querySelectorAll('.dl-row').length===6 && document.querySelector('.dl-row .dl-protect')")
@@ -167,7 +174,7 @@ struct MacChecks {
         try await wait("document.querySelector('.dl-parent') && document.querySelector('.dl-address').textContent.includes('/')")
         try await click(".dl-parent")
         try await wait("document.querySelectorAll('.dl-label').length===6")
-        app.send(["type":"update","status":"available","current":"0.6.0","latest":"0.7.0","installed":true,"percent":0,"bytes":500000,"text":""])
+        app.send(["type":"update","status":"available","current":"0.7.0","latest":"0.8.0","installed":true,"percent":0,"bytes":500000,"text":""])
         try await wait("document.querySelector('.dl-update.dl-new')")
         app.updatePanel()
         try await wait("document.querySelector('#dl-updates').open && document.querySelector('#dl-update-go').textContent==='ダウンロード' && document.querySelector('#dl-update-message').textContent.includes('ディスクイメージ')")

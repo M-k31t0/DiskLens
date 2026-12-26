@@ -23,6 +23,7 @@ struct DiskLensMain {
     var testRoot: String?
     var onReady: (() -> Void)?
     private let worker=DispatchQueue(label:"DiskLens.Scan",qos:.userInitiated)
+    private var lastListings:ListingCache.Store?
     lazy var updates=MacUpdates { [weak self] event in self?.send(event) }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -144,10 +145,11 @@ struct DiskLensMain {
         activity=job
         send(["type":"scanning","path":target,"incremental":false])
         let useCache=testRoot==nil
+        let memory=force ? nil:lastListings
         worker.async {
             let result=Scan(root:target,stop:job)
             do{
-                if useCache {result.cache=ListingCache.open(target,force:force)}
+                if useCache {result.cache=ListingCache.open(target,force:force,memory:memory)}
                 if result.cache?.incremental==true {
                     DispatchQueue.main.async {if self.activity===job {self.send(["type":"incremental"])}}
                 }
@@ -156,6 +158,7 @@ struct DiskLensMain {
                 }
                 try result.build()
                 let cache=result.cache;result.cache=nil
+                let snapshot=cache?.current
                 let model=Browser(result)
                 let initial=try model.view(0)
                 DispatchQueue.main.async {
@@ -163,6 +166,7 @@ struct DiskLensMain {
                     self.activity=nil
                     if (try? job.check())==nil {self.send(["type":"cancelled"]);return}
                     self.model=model
+                    self.lastListings=snapshot
                     if useCache {UserDefaults.standard.set(target,forKey:"ScanRoot")}
                     self.send(initial)
                     self.onReady?()

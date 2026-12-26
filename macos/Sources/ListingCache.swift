@@ -55,10 +55,11 @@ final class ListingCache {
         let created: Date
         var pages: [String:Page]
     }
-    private var current: Store
+    private(set) var current: Store
     private var previous=[String:Page]()
     private var dirty=Set<String>()
-    private var remaining=180000
+    private var remaining=ListingFormat.maxCount
+    private var budget=ListingFormat.maxBytes-16384
     private let key: SymmetricKey
     private let location: URL
     private(set) var incremental=false
@@ -86,20 +87,23 @@ final class ListingCache {
         add[kSecAttrAccessible as String]=kSecAttrAccessibleWhenUnlockedThisDeviceOnly
         return SecItemAdd(add as CFDictionary,nil)==errSecSuccess ? key:nil
     }
-    static func open(_ path: String, force: Bool) -> ListingCache? {
+    static func open(_ path: String, force: Bool, memory:Store?=nil) -> ListingCache? {
         guard within(path,home), let device=Record.read(home,name:"")?.device,
               Record.read(path,name:"")?.device==device, let key=secret(),
               let base=fm.urls(for:.cachesDirectory,in:.userDomainMask).first,
               let boot=bootID() else {return nil}
-        return ListingCache(path,base.appendingPathComponent("io.github.M-k31t0.DiskLens/scan-v1"),key,boot,force)
+        return ListingCache(path,base.appendingPathComponent("io.github.M-k31t0.DiskLens/scan-v1"),key,boot,force,memory)
     }
-    init(_ root: String,_ file: URL,_ key: SymmetricKey,_ boot: String,_ force: Bool) {
+    init(_ root: String,_ file: URL,_ key: SymmetricKey,_ boot: String,_ force: Bool,_ memory:Store?=nil) {
         self.key=key; location=file
         let now=FSEventsGetCurrentEventId()
         current=Store(root:root,boot:boot,cursor:now,created:Date(),pages:[:])
-        guard !force,now>0,let data=try? Data(contentsOf:file,options:.mappedIfSafe),data.count<96*1024*1024,
-              let box=try? AES.GCM.SealedBox(combined:data),let plain=try? AES.GCM.open(box,using:key),
-              let old=try? PropertyListDecoder().decode(Store.self,from:plain),
+        func readDisk()->Store? {
+            guard let data=try? Data(contentsOf:file,options:.mappedIfSafe),data.count<=ListingFormat.maxBytes+64,
+                  let box=try? AES.GCM.SealedBox(combined:data),let plain=try? AES.GCM.open(box,using:key) else { return nil }
+            return try? ListingFormat.decode(plain)
+        }
+        guard !force,now>0,let old=(memory?.root == root ? memory : readDisk()),
               old.root==root,old.boot==boot,old.cursor>0,old.cursor<=now,
               Date().timeIntervalSince(old.created)<86400,
               let changes=History().replay(root,since:old.cursor) else {return}
@@ -108,23 +112,27 @@ final class ListingCache {
         incremental=true
     }
     func listing(_ path: String,_ folder: Record) -> [Record]? {
-        guard let page=previous.removeValue(forKey:path),!dirty.contains(path),page.folder==folder,
-              page.children.allSatisfy({$0.name != "." && $0.name != ".." && !$0.name.contains("/")}) else {
+        guard !dirty.contains(path),let page=previous[path],page.folder==folder else {
             return nil
         }
         remember(path,folder,page.children)
         return page.children
     }
     func remember(_ path: String,_ folder: Record,_ contents: [Record]) {
-        if contents.count>=remaining || contents.contains(where:{ !$0.directory && $0.links>1 }) {return}
+        if contents.count>=remaining || budget<=0 {return}
+        var length=path.utf8.count+folder.name.utf8.count+64
+        for item in contents {
+            if !item.directory && item.links>1 {return}
+            length+=56+item.name.utf8.count
+        }
+        if length>budget {return}
+        budget-=length
         remaining-=contents.count+1
         current.pages[path]=Page(folder:folder,children:contents)
     }
     func save() throws {
         previous.removeAll()
-        let encoder=PropertyListEncoder()
-        encoder.outputFormat = .binary
-        let plain=try encoder.encode(current)
+        let plain=try ListingFormat.encode(current)
         guard let bytes=try AES.GCM.seal(plain,using:key).combined else {return}
         try fm.createDirectory(at:location.deletingLastPathComponent(),withIntermediateDirectories:true,attributes:[.posixPermissions:0o700])
         try bytes.write(to:location,options:.atomic)

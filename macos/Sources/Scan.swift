@@ -4,6 +4,11 @@ import Darwin
 typealias Payload = [String: Any]
 let fm = FileManager.default
 let home = fm.homeDirectoryForCurrentUser.resolvingSymlinksInPath().path
+private let userID=getuid()
+private func suffix(_ name:String)->String {
+    guard let dot=name.lastIndex(of:"."),dot != name.startIndex else {return ""}
+    return name[name.index(after:dot)...].lowercased()
+}
 func childPath(_ folder: String, _ name: String) -> String {
     return folder == "/" ? "/" + name : folder + "/" + name
 }
@@ -45,7 +50,7 @@ struct Record: Codable, Equatable {
     var directory: Bool { (mode & 0o170000) == 0o040000 }
     var file: Bool { (mode & 0o170000) == 0o100000 }
     var offline: Bool { (flags & 0x40000000) != 0 || name.hasSuffix(".icloud") }
-    var locked: Bool { owner != getuid() || mode & 0o200 == 0 || (flags & 0x00068006) != 0 }
+    var locked: Bool { owner != userID || mode & 0o200 == 0 || (flags & 0x00068006) != 0 }
     static func read(_ path: String, name: String) -> Record? {
         var s = stat()
         guard lstat(path, &s) == 0 else { return nil }
@@ -85,12 +90,15 @@ enum Area {
     static let packages: Set<String> = ["app","photoslibrary","photolibrary","musiclibrary","bundle","framework","xcodeproj","xcworkspace","sparsebundle","backupdb","fcpbundle","logicx","pages","numbers","key","rtfd","plugin","kext","appex","xpc","playground","band","imovielibrary","mailbox"]
     static let cloudRoots = ["icloud drive","dropbox","google drive","モバイルドキュメント","mobile documents","cloudstorage","onedrive"]
     static let protectedRoots = ["desktop","documents","pictures","movies","downloads","music","public","sites","applications","library"]
-    static func classify(_ path: String, _ name: String, _ parent: Area) -> Area {
-        if [.cloud,.apps,.system,.hidden,.archive].contains(parent) { return parent }
+    static func classify(_ path: String, _ name: String, _ parent: Area, ext:String?=nil) -> Area {
+        switch parent {
+        case .cloud,.apps,.system,.hidden,.archive:return parent
+        default:break
+        }
         let lower = name.lowercased()
         if lower.hasPrefix(".") || ["node_modules","__pycache__"].contains(lower) { return .hidden }
         if cloudRoots.contains(lower) || lower.hasPrefix("onedrive - ") || lower.hasPrefix("dropbox (") { return .cloud }
-        if lower == "applications" || packages.contains((lower as NSString).pathExtension) { return .apps }
+        if lower == "applications" || packages.contains(ext ?? suffix(lower)) { return .apps }
         if parent == .library && path == home + "/Library/Caches" { return .cache }
         if parent == .library || parent == .cache { return parent }
         if lower == "library" { return .library }
@@ -230,17 +238,20 @@ final class Scan: @unchecked Sendable {
             if !dir.incomplete { cache?.remember(path,live,listing) }
         }
         let part=span/Double(max(1,listing.count))
+        let inHome=within(path,home), atHome=path==home
+        dir.children.reserveCapacity(listing.count)
         for (position,r) in listing.enumerated() {
             try stop.check()
-            let p=childPath(path,r.name)
+            // Only folders need a full path. Files inherit their location.
+            let p=r.directory ? childPath(path,r.name):""
             let fraction=base+part*Double(position)
             if items.count % 64 == 0 { notify(fraction) }
             let id=items.count
-            let area=Area.classify(p,r.name,dir.area)
+            let ext=suffix(r.name)
+            let area=Area.classify(p,r.name,dir.area,ext:ext)
             let node=Item(r,id,dir.id,area)
-            let allowed=within(p,home) && p != home && r.device==homeDevice && !r.locked
-            let special=(path==home && Area.protectedRoots.contains(r.name.lowercased()))
-            let ext=(r.name as NSString).pathExtension.lowercased()
+            let allowed=inHome && r.device==homeDevice && !r.locked
+            let special=(atHome && Area.protectedRoots.contains(r.name.lowercased()))
             node.candidate=allowed && !r.directory && area == .cache && ["tmp","temp"].contains(ext) && r.size>0 && r.modified>0 && r.modified<cutoff && r.links==1
             node.protected = !allowed || special || (area != .ordinary && !node.candidate) ||
                 (!r.directory && (r.links>1 || ["pem","p12","mobileprovision","dylib","keychain-db","cer"].contains(ext)))
