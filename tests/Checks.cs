@@ -364,14 +364,21 @@ namespace DiskLens {
             await JS("document.querySelector('.dl-verdict .dl-protect').dispatchEvent(new PointerEvent('pointermove',{bubbles:true,pointerType:'mouse'}))");
             await Wait("!document.querySelector('#tip').hidden&&document.querySelector('#tip').textContent.includes('削除不可')");
             await JS("document.querySelector('.dl-head').dispatchEvent(new PointerEvent('pointermove',{bubbles:true,pointerType:'mouse'}))");
-            window.ClientSize=new Size(1920,1080);
+            // Windows can clamp forms to the virtual desktop on smaller CI runners.
+            // Use the actual WebView2 viewport to test the same 1920 x 1080 layout everywhere.
+            Log("Host viewport: "+await JS("[innerWidth,innerHeight,devicePixelRatio]"));
+            await view.CallDevToolsProtocolMethodAsync("Emulation.setDeviceMetricsOverride",
+                @"{""width"":1920,""height"":1080,""deviceScaleFactor"":1,""mobile"":false}");
+            await Wait("innerWidth===1920&&innerHeight===1080");
             await Shot("inspector-wide");
+            Log("Wide viewport, chart and toolbar: "+await JS("[innerWidth,innerHeight,document.querySelector('.dl-disk').clientWidth,document.querySelector('.dl-tools').getBoundingClientRect().right]"));
             await CheckPanel("wide inspector");
             Require(await JS("document.querySelector('.dl-disk').clientWidth>820&&document.querySelector('.dl-tools').getBoundingClientRect().right>innerWidth-65")=="true","wide layout uses the screen edges and expands the chart");
             await Hit(".dl-dismiss");
             await Wait("!document.querySelector('.dl-open')");
             await Shot("map-wide");
             Require(await JS("document.querySelector('.dl-disk').clientWidth>820&&document.documentElement.scrollWidth===innerWidth&&document.documentElement.scrollHeight<=innerHeight+1&&[...document.querySelectorAll('.dl-label')].every(l=>l.getBoundingClientRect().left>=0&&l.getBoundingClientRect().right<=innerWidth+1)")=="true","wide chart and labels stay in view");
+            await view.CallDevToolsProtocolMethodAsync("Emulation.clearDeviceMetricsOverride","{}");
             window.ClientSize=size;
             await Task.Delay(250);
             await Hit(".dl-address");
