@@ -2,10 +2,16 @@
 
 ## Mac 版
 
-macOS 15 と Xcode 16.4 のツールチェーン、Python 3 で確認しています。リポジトリのルートから `bash macos/build.sh --test` を実行すると、arm64 と x86_64 のコードを含む macOS 13 以降向けのアプリを作り、`build/DiskLens-macOS-universal.dmg` を作成し、テスト後に SHA-256 を生成します。画面テストにはログイン済みのデスクトップが必要です。ビルドのみの場合は `--test` を省略できます。
+macOS 15 と Xcode 16.4 のツールチェーン、Python 3.11 以降を使用します。リポジトリのルートから `bash macos/build.sh --test` を実行すると、arm64 と x86_64 のコードを含む macOS 13 以降向けのアプリを作り、`build/DiskLens-macOS-universal.dmg` を作成し、テスト後に SHA-256 を生成します。画面テストにはログイン済みのデスクトップが必要です。ビルドのみの場合は `--test` を省略できます。
 
 - `macos/Sources` が AppKit、WebKit、スキャン、保護判定、FSEvents、Finder、ゴミ箱、アップデートを担当します。`macos/resources.py` が Windows と共通の HTML、CSS、JavaScript と更新用公開鍵をアプリに同梱します。
 - `macos/Tests.swift` が一時フォルダに作ったサンプルでスキャン結果、移動前の再確認、暗号化キャッシュ、公開鍵、実際の WebKit 上のクリック操作などを確認します。GitHub Actions では Appleシリコンと Intel の両方でテストし、Appleシリコン環境で作った共通 DMG を保存します。DMG はマウント後にコード署名と両方のアーキテクチャを確認します。既定のローカルビルドと CI にはアドホック署名が付きます。実際の DMG を使い、隔離したテスト用アプリの置き換え、バージョン不一致の拒否、起動失敗時の復旧も検査します。
+
+### Mac のインストール画面
+
+`macos/Installer.swift` が標準解像度と Retina 用の背景を描き、`macos/dmg.py` がアイコンとウインドウの位置を指定します。ビルド用の仮想環境に `macos/dmg-requirements.txt` のパッケージをインストールするため、初回は PyPI への接続またはローカルの wheel が必要です。Finder の操作権限は使いません。
+
+ビルド時に完成した DMG を読み取り専用でマウントし、アプリの署名、Applications リンク、背景の解像度、Finder の表示方式とアイコン位置を検査します。`build/mac-installer.png` はマウントした項目と背景を使ったプレビューです。デザインを変更した際は Finder でも開き、パスバーとステータスバーが表示されていても項目名まで収まることを確認してください。
 
 ### Mac の登録フォルダ
 

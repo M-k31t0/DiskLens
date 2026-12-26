@@ -9,7 +9,11 @@ bin="$app/Contents/MacOS/DiskLens"
 mkdir -p "$resources" "$app/Contents/MacOS" "$work/DiskLens.iconset"
 cp macos/Info.plist "$app/Contents/Info.plist"
 plutil -lint "$app/Contents/Info.plist"
-python3 macos/resources.py "$resources"
+python3 -c 'import sys; sys.version_info >= (3, 11) or sys.exit("Python 3.11 or newer is required for DMG packaging")'
+python3 -m venv "$work/venv"
+python="$work/venv/bin/python"
+"$python" -m pip install --disable-pip-version-check --quiet --only-binary=:all: --require-hashes -r macos/dmg-requirements.txt
+"$python" macos/resources.py "$resources"
 xcrun swift macos/icon.swift "$work/DiskLens.iconset"
 iconutil -c icns "$work/DiskLens.iconset" -o "$resources/DiskLens.icns"
 flags=(-swift-version 5 -parse-as-library -framework AppKit -framework WebKit -framework CoreServices -framework Security -framework LocalAuthentication)
@@ -37,11 +41,10 @@ else
   codesign --force --sign - --timestamp=none --options runtime --entitlements macos/Bookmarks.entitlements "$app"
 fi
 codesign --verify --deep --strict --verbose=2 "$app"
-mkdir "$work/volume"
-ditto "$app" "$work/volume/DiskLens.app"
-ln -s /Applications "$work/volume/Applications"
 dmg="$PWD/build/DiskLens-macOS-universal.dmg"
-hdiutil create -quiet -ov -volname DiskLens -srcfolder "$work/volume" -fs HFS+ -format UDZO "$dmg"
+xcrun swift macos/Installer.swift "$work"
+"$python" macos/dmg.py "$app" "$work/Installer.png" "$work/DiskLens.dmg"
+mv "$work/DiskLens.dmg" "$dmg"
 if [[ -n "$identity" ]]; then
   codesign --sign "$identity" --timestamp "$dmg"
   xcrun notarytool submit "$dmg" --keychain-profile "$profile" --wait
@@ -62,5 +65,7 @@ trap 'hdiutil detach "$work/mount" -quiet' EXIT
 codesign --verify --deep --strict "$work/mount/DiskLens.app"
 test "$(readlink "$work/mount/Applications")" = "/Applications"
 verify_universal "$work/mount/DiskLens.app/Contents/MacOS/DiskLens"
+"$python" macos/dmg.py --verify "$work/mount"
+xcrun swift macos/Installer.swift "$work/mount" "$PWD/build/mac-installer.png"
 cd build
 shasum -a 256 DiskLens-macOS-universal.dmg | tee DiskLens-macOS-universal.dmg.sha256
