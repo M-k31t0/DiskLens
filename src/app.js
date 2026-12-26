@@ -432,7 +432,7 @@
         '<small>空き '+pretty(d.free)+' / '+pretty(d.capacity)+'</small></span>'+
         (selectedDrive?icon('check',16):''),'','data-id="'+i+'" aria-pressed="'+selectedDrive+'"');
     });
-    return '<div class="dl-menu dl-drivemenu">'+rows.join('')+doBtn('folder',icon('folder',19)+'フォルダーを選択')+'</div>';
+    return '<div class="dl-menu dl-drivemenu">'+rows.join('')+doBtn('folder',icon('folder',19)+(mac?'フォルダ・外付けディスクを選択':'フォルダーを選択'))+'</div>';
   }
   function showLocation(){
     const up=!busy&&info&&prevChild();
@@ -593,6 +593,7 @@
   function stats(){
     const reused=info.reused?'<dt>前回の集計を再利用</dt><dd>'+count(info.reused)+' フォルダー</dd>':'';
     return topLine('集計の詳細')+'<div class="dl-details"><dl class="dl-dl"><dt>スキャン範囲</dt><dd>'+esc(info.root)+'</dd><dt>合計</dt><dd>'+pretty(info.bytes)+'</dd><dt>ファイル</dt><dd>'+count(info.files)+'</dd><dt>未集計</dt><dd>'+count(info.skipped)+' 項目</dd>'+reused+'<dt>ドライブ容量</dt><dd>'+pretty(info.capacity)+'</dd><dt>空き</dt><dd>'+pretty(info.free)+'</dd></dl>'+
+    (mac&&info.permissionSkips?'<p>アクセス確認を避けるため、書類など '+count(info.permissionSkips)+' 項目を除外しました。特定のフォルダは ⌘O で選んでスキャンできます。</p>':'')+
     '<p>'+(mac?'⇧⌘R':'Shift + F5')+' で前回の集計を使わずに全件スキャンできます。</p>'+
     '<p>グラフは読み取れたファイルの論理サイズです。圧縮、ハードリンク、システム領域などにより実際の使用量と異なる場合があります。1 GB は 1,024³ バイトとして表示します。</p><p>アクセスできない場所、リンク、オンライン専用項目などは集計から外しています。</p></div>';
   }
@@ -640,6 +641,7 @@
     }else if(panel==='safe'){
       title='削除候補';
       empty=candidateGroup?'この種類の候補はありません。':'更新から30日以上経った候補はありません。';
+      if(mac&&!info.downloadsScanned&&candidateGroup===3)empty='ダウンロードを調べるには、⌘O で「ダウンロード」を選択してください。';
       buttons=actionBtn('help','help','判定の基準')+(batchIds(p.rows).length?tool('addPage','addAll','このページの緑のチェックだけを追加'):'');
       if(info.candidateCount)intro=groupPicker()+'<div class="dl-overview" aria-live="polite">更新から30日以上 ・ '+count(p.total)+' 件'+spacer+'<strong>'+pretty(p.groupSize)+'</strong></div>';
     }else{

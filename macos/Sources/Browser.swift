@@ -20,17 +20,11 @@ func capacity(_ path: String) -> (Int64,Int64) {
 }
 
 func volumes() -> [Payload] {
-    let keys: Set<URLResourceKey>=[.volumeIsLocalKey,.volumeLocalizedNameKey,.volumeIsBrowsableKey]
-    var roots=[home,"/"]
-    let urls=fm.mountedVolumeURLs(includingResourceValuesForKeys:Array(keys),options:.skipHiddenVolumes) ?? []
-    for url in urls where url.path.hasPrefix("/Volumes/") {
-        guard let meta=try? url.resourceValues(forKeys:keys),meta.volumeIsLocal==true,meta.volumeIsBrowsable != false else {continue}
-        roots.append(url.path)
-    }
-    return roots.map{ path in
+    // Querying mounted disks can itself require consent. External volumes
+    // remain available through the system folder picker.
+    return [home,"/"].map{ path in
         let bytes=capacity(path)
-        let volume=(try? URL(fileURLWithPath:path).resourceValues(forKeys:keys))?.volumeLocalizedName
-        let name=path==home ? "ホーム" : volume ?? (path=="/" ? "Macintosh HD":(path as NSString).lastPathComponent)
+        let name=path==home ? "ホーム" : (try? URL(fileURLWithPath:path).resourceValues(forKeys:[.volumeLocalizedNameKey]))?.volumeLocalizedName ?? "Macintosh HD"
         return ["id":path,"name":name,"capacity":bytes.0,"free":bytes.1]
     }
 }
@@ -79,7 +73,8 @@ final class Browser {
     func clear(){ staged.removeAll() }
     var info: Payload {
         let total=scan.items[0]
-        return ["token":scan.token,"root":scan.root,"skipped":scan.skipped,"files":total.count,"bytes":total.bytes,
+        return ["token":scan.token,"root":scan.root,"skipped":scan.skipped,"permissionSkips":scan.permissionSkips,
+                "downloadsScanned":scan.root==home+"/Downloads","files":total.count,"bytes":total.bytes,
                 "free":capacityInfo.1,"capacity":capacityInfo.0,"reused":scan.reused,
                 "candidateCount":scan.candidates.count,"candidateSize":scan.candidates.reduce(Int64(0)){$0+scan.items[$1].bytes},
                 "staged":staged,"stagedSize":staged.reduce(Int64(0)){$0+scan.items[$1].bytes}]

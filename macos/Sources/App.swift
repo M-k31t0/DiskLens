@@ -103,8 +103,7 @@ struct DiskLensMain {
             send(["type":"ready","drives":volumes(),"system":home,"startup":true])
             if let test=testRoot {scan(test);return}
             updates.start()
-            let last=UserDefaults.standard.string(forKey:"ScanRoot") ?? home
-            scan(MediaLibrary.contains(last) ? home:last)
+            scan(ScanAccess.startupRoot(UserDefaults.standard.string(forKey:"ScanRoot")))
             return
         }
         if q.action=="cancel" {if !moving {activity?.cancel()};return}

@@ -95,6 +95,12 @@ struct MacChecks {
                    MediaLibrary.contains(home+"/Movies/TV/Media") &&
                    !MediaLibrary.contains(home+"/Music/Music Projects") &&
                    !MediaLibrary.contains(home+"/Movies/TV recordings"),"exclude managed media folders only")
+        for path in ["Caches/com.apple.Music", "Caches/com.apple.iTunes","Caches/com.apple.TV",
+                     "Caches/com.apple.MediaPlayer.RemotePlayerService","Application Support/Music",
+                     "Containers/com.apple.Music","Group Containers/group.com.apple.TV"] {
+            try expect(MediaLibrary.contains(home+"/Library/"+path+"/Data"),"skip managed media data: "+path)
+        }
+        try expect(!MediaLibrary.contains(home+"/Library/Caches/Other/sample.tmp"),"keep unrelated cache candidates")
         let root=base+"/Media", bundle="My Library.MusicLibrary"
         try put(root+"/"+bundle+"/Database/content",101)
         try put(root+"/Video.tvlibrary/content",102)
@@ -103,7 +109,7 @@ struct MacChecks {
         try put(root+"/movie.mov",5)
         let tree=Scan(root:root)
         try tree.build()
-        try expect(tree.items.count==3 && tree.items[0].bytes==9 && tree.skipped==3 &&
+        try expect(tree.items.count==3 && tree.items[0].bytes==9 && tree.skipped==3 && tree.permissionSkips==3 &&
                    tree.items[0].incomplete && tree.items.dropFirst().allSatisfy{$0.canStage},
                    "skip media libraries while counting ordinary audio and video")
         let child=Scan(root:root+"/"+bundle+"/Database")
@@ -120,7 +126,40 @@ struct MacChecks {
         let cache=ListingCache(root,URL(fileURLWithPath:base+"/media-cache"),SymmetricKey(size:.bits256),"test",false,old)
         try expect(cache.listing(root,folder)==nil,"never reuse a pre-update listing containing a media library")
     }
+    static func accessChecks(_ base:String) throws {
+        let protected=["Desktop","Documents","Downloads","OneDrive - Company","Dropbox",
+                       "Library/CloudStorage","Library/Mobile Documents","Library/Containers",
+                       "Library/Group Containers","Library/iTunes","Library/Mail",
+                       "Library/Application Support/MobileSync","Pictures/Test.photoslibrary"]
+        for relative in protected {
+            let parts=relative.split(separator:"/")
+            let parent=parts.dropLast().reduce(home){childPath($0,String($1))}
+            try expect(ScanAccess.excludes(String(parts.last!),in:parent) &&
+                       ScanAccess.startupRoot(home+"/"+relative+"/saved")==home,"skip before access: "+relative)
+        }
+        try expect(ScanAccess.startupRoot("/Volumes/Archive/Photos")==home &&
+                   ScanAccess.startupRoot("/")=="/" && ScanAccess.startupRoot(nil)==home &&
+                   ScanAccess.startupRoot(home+"/../Other")==home,"do not restore external or invalid paths")
+        try expect(!ScanAccess.excludes("Documents",in:home+"/Projects") &&
+                   !ScanAccess.excludes("Downloads 2",in:home) &&
+                   !ScanAccess.excludes("Developer",in:home+"/Library") &&
+                   !ScanAccess.excludes("Caches",in:home+"/Library"),"preserve ordinary folders and local caches")
+        let root=base+"/Downloads"
+        try put(root+"/sample.zip",22)
+        let selected=Scan(root:root)
+        try selected.build()
+        try expect(selected.items[0].bytes==22,"scan an explicitly selected folder")
+        // Feed a previous home listing to the cache without accessing the real Downloads directory.
+        let folder=Record.read(home,name:"")!
+        let child=Record.read(root,name:"Downloads")!
+        let old=ListingCache.Store(root:home,boot:"test",cursor:FSEventsGetCurrentEventId(),created:Date(),
+                                   pages:[home:ListingCache.Page(folder:folder,children:[child])])
+        let cache=ListingCache(home,URL(fileURLWithPath:base+"/old-cache"),SymmetricKey(size:.bits256),"test",false,old)
+        try expect(cache.listing(home,folder)==nil,"reject a cached listing that would enter Downloads")
+        try expect(volumes().compactMap{$0["id"] as? String}==[home,"/"],"external volumes require an explicit selection")
+    }
     static func exercise(_ base: String) throws -> String {
+        try accessChecks(base)
         try mediaLibraries(base)
         try suggestions(base)
         try compareScans(base)
@@ -255,6 +294,10 @@ struct MacChecks {
         try await wait("document.querySelectorAll('[data-sector]').length===6")
         app.send(["type":"update","status":"current","current":"0.8.0","latest":"","installed":true,"percent":0,"bytes":0,"text":""])
         try await shot("mac-chart")
+        try await click(".dl-drive")
+        try await wait("document.querySelectorAll('.dl-drivemenu [data-act=drive]').length===2 && document.querySelector('.dl-drivemenu [data-act=folder]').textContent.includes('外付け')")
+        try await click(".dl-drive")
+        try await wait("!document.querySelector('.dl-drivemenu')")
         app.updatePanel()
         try await wait("document.querySelector('#dl-updates').open && document.querySelector('#dl-update-message').hidden && !document.querySelector('#dl-update-message').textContent")
         try await shot("mac-updates")

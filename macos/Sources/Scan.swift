@@ -23,13 +23,25 @@ func canonical(_ path: String) -> String {
 // Decide from the path alone, before touching a child or reusing an old listing.
 enum MediaLibrary {
     private static let music=home+"/Music", movies=home+"/Movies"
+    private static let library=home+"/Library"
+    private static let caches=library+"/Caches", support=library+"/Application Support"
+    private static let containers=library+"/Containers", groups=library+"/Group Containers"
+    private static let mediaPrefixes=["com.apple.music","com.apple.itunes","com.apple.tv",
+        "com.apple.media","com.apple.applemediaservices","com.apple.amp","com.apple.podcasts",
+        "com.apple.photos","group.com.apple.music","group.com.apple.tv","group.com.apple.podcasts"]
     static let message="メディアライブラリはスキャン対象外です。別のフォルダを選択してください。"
 
     static func excludes(_ name:String,in parent:String)->Bool {
         if parent==music && ["music","itunes"].contains(name.lowercased()) {return true}
         if parent==movies && name.lowercased()=="tv" {return true}
+        // Music and TV caches can request the same access as the library itself.
+        if parent==caches || parent==support || parent==library || parent==containers || parent==groups {
+            let lower=name.lowercased()
+            if ["music","itunes","tv","applemediaservices","mediaanalysis"].contains(lower) ||
+                mediaPrefixes.contains(where:{lower.hasPrefix($0)}) {return true}
+        }
         switch suffix(name) {
-        case "musiclibrary","tvlibrary","ituneslibrary","itl","itdb": return true
+        case "musiclibrary","tvlibrary","ituneslibrary","itl","itdb","photoslibrary","photolibrary","aplibrary": return true
         default: return false
         }
     }
@@ -42,6 +54,54 @@ enum MediaLibrary {
             parent=childPath(parent,name)
         }
         return false
+    }
+}
+
+// Automatic traversal never implies consent to read a protected location.
+// An NSOpenPanel selection may start *at* a folder skipped by its parent.
+// Inside the selection the same child exclusions still apply.
+enum ScanAccess {
+    private static let library=home+"/Library"
+    private static let support=library+"/Application Support"
+    private static let homeFolders:Set<String>=[
+        "desktop","documents","downloads",".trash","icloud drive","dropbox","google drive","onedrive"
+    ]
+    private static let automaticLibraryFolders:Set<String>=[
+        "application support","caches","developer","logs","fonts","frameworks","audio","java","screen savers"
+    ]
+    private static let privateSupport:Set<String>=[
+        "addressbook","callhistorydb","callhistorytransactions","clouddocs","fileprovider",
+        "icloud","knowledge","mobilesync","syncservices","tcc"
+    ]
+
+    static func excludes(_ name:String,in parent:String)->Bool {
+        if MediaLibrary.excludes(name,in:parent) {return true}
+        if parent==home {
+            let lower=name.lowercased()
+            return homeFolders.contains(lower) || lower.hasPrefix("onedrive - ") || lower.hasPrefix("dropbox (")
+        }
+        if parent==library {return !automaticLibraryFolders.contains(name.lowercased())}
+        if parent==support {
+            let lower=name.lowercased()
+            return lower.hasPrefix("com.apple.") || privateSupport.contains(lower)
+        }
+        return false
+    }
+
+    // Stored paths (including those from older builds) do not carry a fresh
+    // user selection. Check each component before lstat, never following a link.
+    static func startupRoot(_ saved:String?)->String {
+        guard let path=saved else {return home}
+        if path=="/" || path==home {return path}
+        guard within(path,home), let device=Record.read(home,name:"")?.device else {return home}
+        var parent=home
+        for component in path.dropFirst(home.count).split(separator:"/") {
+            let name=String(component)
+            guard name != ".",name != "..",!excludes(name,in:parent) else {return home}
+            parent=childPath(parent,name)
+            guard let row=Record.read(parent,name:name),row.directory,!row.offline,row.device==device else {return home}
+        }
+        return parent
     }
 }
 
@@ -230,6 +290,7 @@ final class Scan: @unchecked Sendable {
     let stop: StopFlag
     var items=[Item](), candidates=[Int]()
     var skipped=0, reused=0
+    private(set) var permissionSkips=0
     private var processed: Int64=0
     private let start=ProcessInfo.processInfo.systemUptime
     private var last: Double=0
@@ -289,7 +350,7 @@ final class Scan: @unchecked Sendable {
             do { names=try fm.contentsOfDirectory(atPath:path) } catch { skip(dir); return sizes }
             for name in names {
                 try stop.check()
-                if MediaLibrary.excludes(name,in:path) {skip(dir);continue}
+                if ScanAccess.excludes(name,in:path) {permissionSkips+=1;skip(dir);continue}
                 let p=childPath(path,name)
                 if ["/dev","/Volumes","/System/Volumes","/net","/home","/automount"].contains(p) || name==".Trash" || name==".Trashes" ||
                     name.unicodeScalars.contains(where:{ CharacterSet.controlCharacters.contains($0) || CharacterSet.newlines.contains($0) ||
