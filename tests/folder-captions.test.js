@@ -38,6 +38,8 @@ check('書き出した画像','書き出し','Photo',[['a.png',100]]);
 check('画面のスクリーンショット','説明用','photo',[['Screen Shot 1.png',100]]);
 check('JPEG形式の写真・画像','説明用','photo',[['Screen Shot 1.png',1],['風景.jpg',99]]);
 check('料理のレシピ・手順書','料理','document',[['レシピ.pdf',100]]);
+check('料理のレシピ・手順書','料理','document',[['レシピ.pdf'.normalize('NFD'),100]]);
+check('画面のスクリーンショット','キャプチャ','photo',[['画面キャプチャ1.png'.normalize('NFD'),100]]);
 check('マイクで録音した音声','音声','sound',[['収録.wav',100]]);
 check('契約や同意に関する書類','2025','Document',[['契約書01.pdf',80],['memo.txt',20]]);
 check('MP4形式の動画','スクリーンショット','Video',[['a.mp4',100]]);

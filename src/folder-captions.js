@@ -171,19 +171,21 @@ const folderCaption=(()=>{
       if(sample.length)return tip('空のサブフォルダのみ','フォルダの構成をアプリが使う場合があります。');
       return null;
     }
-    const files=[],dirs=new Set(),extensions=new Map();
+    const files=[],fileSizes=[],dirs=new Set(),extensions=new Map();
     for(const [raw,bytes] of sample){
-      const file=raw.toLowerCase();
+      // macOS may return decomposed Japanese characters, e.g. ヒ + ゚ in レシピ.
+      const file=raw.normalize('NFC').toLowerCase();
       if(bytes<0){dirs.add(file);continue}
       files.push(file);
+      fileSizes.push(bytes);
       const ext=extOf(file);
       if(ext)extensions.set(ext,(extensions.get(ext)||0)+bytes);
     }
     const has=exts=>exts.split(' ').some(ext=>extensions.has(ext));
     const mostly=exts=>n.size>0&&exts.split(' ').reduce((sum,ext)=>sum+(extensions.get(ext)||0),0)>=n.size*.5;
     // A stray screenshot or invoice shouldn't label an entire collection.
-    const namedFor=re=>re.test(name)||n.size>0&&sample.reduce((sum,[file,bytes])=>
-      bytes>0&&re.test(file.toLowerCase())?sum+bytes:sum,0)>=n.size*.5;
+    const namedFor=re=>re.test(name)||n.size>0&&files.reduce((sum,file,i)=>
+      re.test(file)?sum+fileSizes[i]:sum,0)>=n.size*.5;
     const main=type=>primary===type&&share>=50;
     const exported=/^(exports?|renders?|output|書き出し|書出し|出力|納品用?|完成版)([ _.-]|$)/.test(name);
     const mediaNote='編集プロジェクトから参照されている素材や、元のデータがほかにあるか確認してください。';
