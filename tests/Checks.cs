@@ -225,6 +225,17 @@ namespace DiskLens {
             await Wait("document.querySelector('.dl-destination h2')?.textContent==='京都 & 奈良'");
             await JS("document.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowUp',altKey:true}))");
             await Wait("document.querySelector('.dl-destination h2')?.textContent==='2026年'");
+            var view=window.browser.CoreWebView2;
+            await view.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent","{\"type\":\"mousePressed\",\"x\":55,\"y\":120,\"button\":\"back\",\"buttons\":8,\"clickCount\":1}");
+            await view.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent","{\"type\":\"mouseReleased\",\"x\":55,\"y\":120,\"button\":\"back\",\"buttons\":0,\"clickCount\":1}");
+            await Wait("document.querySelector('.dl-destination h2')?.textContent==='写真と映像'");
+            await Task.Delay(220);
+            Require(await JS("document.querySelector('.dl-destination h2')?.textContent==='写真と映像'")=="true","mouse back returns exactly one level");
+            await JS("document.dispatchEvent(new KeyboardEvent('keydown',{key:'BrowserBack'}))");
+            await Wait("!document.querySelector('.dl-parent')");
+            await JS("document.dispatchEvent(new MouseEvent('mouseup',{button:3,bubbles:true}))");
+            await Task.Delay(150);
+            Require(await JS("!document.querySelector('.dl-parent')&&!!document.querySelector('.dl-drive')")=="true","mapped browser back stops at scan root");
             window.ClientSize=new Size(550,510);
             await Task.Delay(220);
             window.Send(window.state.View(last.Id));

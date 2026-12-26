@@ -24,6 +24,7 @@ struct DiskLensMain {
     var onReady: (() -> Void)?
     private let worker=DispatchQueue(label:"DiskLens.Scan",qos:.userInitiated)
     private var lastListings:ListingCache.Store?
+    private var sideButtonMonitor:Any?
     lazy var updates=MacUpdates { [weak self] event in self?.send(event) }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -51,6 +52,13 @@ struct DiskLensMain {
         web.navigationDelegate=self
         web.allowsBackForwardNavigationGestures=false
         window.contentView=web
+        sideButtonMonitor=NSEvent.addLocalMonitorForEvents(matching:.otherMouseUp){ [weak self] event in
+            guard let self=self,event.window===self.window,event.buttonNumber==3 else {return event}
+            if self.window.attachedSheet==nil && self.activity==nil && !self.moving {
+                self.send(["type":"parent"])
+            }
+            return nil
+        }
         window.center()
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps:true)
@@ -59,6 +67,9 @@ struct DiskLensMain {
         web.loadHTMLString(page,baseURL:nil)
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {true}
+    func applicationWillTerminate(_ notification:Notification) {
+        if let monitor=sideButtonMonitor {NSEvent.removeMonitor(monitor)}
+    }
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         if moving {return .terminateCancel}
         activity?.cancel()

@@ -723,6 +723,16 @@
     clearTimeout(waitSearch);lastPanel=mode;
     post('view',{id:Number(id)});
   }
+  // A driver can deliver both a browser command and a side-button release.
+  // Coalesce the second signal but allow fast repeated clicks of one kind.
+  let lastBackSource='',lastBackAt=-Infinity;
+  function parentFromInput(source){
+    if(sheet.open||busy||!info||!prevChild())return;
+    const now=performance.now();
+    if(source!==lastBackSource&&now-lastBackAt<120)return;
+    lastBackSource=source;lastBackAt=now;
+    menu='';hideTip();goTo(current.parent);
+  }
   function back(){
     if(picked){picked=null;render();return}
     if(panel==='help'){setPanel(helpOrigin);return}
@@ -799,7 +809,9 @@
   sheet.addEventListener('close',()=>{hideTip();updateButton.focus({preventScroll:true})});
   web.addEventListener('message',ev=>{
     const r=ev.data;
-    if(r.type==='update'){
+    if(r.type==='parent'){
+      parentFromInput('native');
+    }else if(r.type==='update'){
       update=r;renderUpdate();
     }else if(r.type==='ready'||r.type==='drives'){
       drives=r.drives;selected=drives.find(x=>x.id===(selected?.id||r.system))||drives[0]||null;
@@ -944,7 +956,20 @@
     if(menu==='path'&&!locationBox.contains(e.target))dismissPath();
   });
   document.addEventListener('scroll',hideTip,true);
+  document.addEventListener('mouseup',e=>{
+    if(e.button!==3)return;
+    e.preventDefault();parentFromInput('mouse');
+  },true);
+  document.addEventListener('auxclick',e=>{if(e.button===3)e.preventDefault()},true);
   document.addEventListener('keydown',e=>{
+    const backKey=e.key==='BrowserBack'||(e.altKey&&e.key==='ArrowLeft')||
+      (mac&&e.metaKey&&(e.code==='BracketLeft'||e.key==='['||
+        (e.key==='ArrowLeft'&&!e.target.matches?.('input,textarea'))));
+    if(backKey&&!e.isComposing){
+      e.preventDefault();
+      if(!e.repeat)parentFromInput('key');
+      return;
+    }
     if(sheet.open){if(e.key==='F5'||e.key==='Backspace')e.preventDefault();return}
     if((mac?e.metaKey:e.altKey)&&e.key==='ArrowUp'&&!e.isComposing&&!busy&&info&&prevChild()){
       e.preventDefault();menu='';hideTip();

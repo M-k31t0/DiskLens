@@ -59,6 +59,12 @@ namespace DiskLens {
             MinimumSize=MaximumSize=Size;
             Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
             browser.Dock=DockStyle.Fill;browser.AllowExternalDrop=false;
+            browser.KeyDown+=(sender,e)=>{
+                if(e.KeyCode==Keys.BrowserBack||e.KeyData==(Keys.Alt|Keys.Left)){
+                    e.Handled=true;
+                    QueueParent();
+                }
+            };
             Controls.Add(browser);
             Shown+=async delegate{await Initialize();};
             FormClosing+=async delegate(object sender,FormClosingEventArgs args){
@@ -72,6 +78,20 @@ namespace DiskLens {
                     if(!IsDisposed)Close();
                 }
             };
+        }
+        private void QueueParent(){
+            if(!closing&&!busy&&state!=null&&IsHandleCreated)
+                BeginInvoke((Action)(()=>{if(!busy)Send(new{type="parent"});}));
+        }
+        protected override void WndProc(ref Message message){
+            const int AppCommand=0x0319,XButtonUp=0x020c;
+            if((message.Msg==AppCommand&&((message.LParam.ToInt64()>>16)&0xfff)==1)||
+               (message.Msg==XButtonUp&&((message.WParam.ToInt64()>>16)&0xffff)==1)){
+                QueueParent();
+                message.Result=new IntPtr(1);
+                return;
+            }
+            base.WndProc(ref message);
         }
         private async Task Initialize(){
             try{
