@@ -28,6 +28,8 @@ namespace DiskLens {
                 for(int n=0;n<2400;n++)
                     for(int j=0;j<12;j++)Write(@"グループ"+(n/100)+@"\写真"+n+@"\画像"+j+".jpg",1024);
                 Write(@"整理\削除.txt",531);Write(@"整理\元の名前\項目.pdf",1048576);
+                Write(@"整理\診断.log",2048);
+                File.SetLastWriteTimeUtc(Path.Combine(root,@"整理\診断.log"),DateTime.UtcNow.AddDays(-45));
                 Write(@"長い名前\調査資料と旅行の計画書と写真の整理 2026年春 🌸.txt",91);
             }else{
                 Write(@"グループ2\写真230\画像1.jpg",45177);
@@ -37,7 +39,7 @@ namespace DiskLens {
             }
         }
         static string Fingerprint(Entry e){
-            return e.Full+"|"+e.Size+"|"+e.Count+"|"+e.Kind+"|"+e.Format+"|"+e.Share+"|"+e.SecondFormat+"|"+e.SecondShare;
+            return e.Full+"|"+e.Size+"|"+e.Count+"|"+e.Kind+"|"+e.Format+"|"+e.Share+"|"+e.SecondFormat+"|"+e.SecondShare+"|"+e.Reason;
         }
         static async Task Exercise(Lens w){
             var clock=Stopwatch.StartNew();
@@ -46,7 +48,8 @@ namespace DiskLens {
             var scan=w.state.Index;
             Log("Startup through presentation: "+clock.ElapsedMilliseconds+" ms, reused: "+scan.ReusedFolders);
             Check(await w.PendingSave,"snapshot published");
-            Check(scan.Root.Count==28803&&scan.Skipped==0,"all fixture files counted");
+            Check(scan.Root.Count==28804&&scan.Skipped==0,"all fixture files counted");
+            Check(scan.Candidates.Single().Reason==Suggestion.Log,"log candidate survives cache and restart");
             Check(store.Last().Path==root,"remembered scan location");
             if(first){Check(scan.ReusedFolders==0,"first run enumerated the tree");return;}
             Check(scan.Entries.Any(e=>e.Name=="変更後")&&scan.Entries.Any(e=>e.Name=="追加.txt")&&!scan.Entries.Any(e=>e.Name=="削除.txt"||e.Name=="元の名前"),"offline rename, create and delete");

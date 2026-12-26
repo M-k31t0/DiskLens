@@ -3,6 +3,7 @@ using System.IO;
 using System.Collections.Generic;
 
 namespace DiskLens {
+    internal enum Suggestion : byte { None, Temporary, Cache, Log, Crash, Partial, Installer, Archive }
     internal enum Format { Other,Video,Photo,Sound,Document,Archive,Code,Program,Setup,Temp,Image,Design,Font,Log,Model,Data,End }
     internal enum Area { Ordinary, Windows, Programs, AppData, Temp, Browser, Protected, Source, Cloud, Profile, Downloads, Pictures, Desktop, Documents, Videos, Music, Backup, SystemData, UserBase, Library }
     internal static class Captions {
@@ -38,6 +39,9 @@ namespace DiskLens {
         static readonly string store=Path.Combine(local,"DiskLens");
         static readonly Dictionary<string,Area> known=new Dictionary<string,Area>(StringComparer.OrdinalIgnoreCase);
         static void Pin(string path,Area area){if(!String.IsNullOrEmpty(path)&&path.Length>3)known[path.TrimEnd('\\')]=area;}
+#if DISKLENS_TESTS
+        internal static void TestDownloads(string path){Pin(path,Area.Downloads);}
+#endif
         static void Register(Format format,string list){foreach(string ext in list.Split(' '))types["."+ext]=format;}
         static Captions(){
             Register(Format.Video,"mp4 m4v mov mkv wmv avi webm mpg mpeg mts m2ts flv 3gp r3d braw");
@@ -135,9 +139,40 @@ namespace DiskLens {
             }
             return n.Name.StartsWith(".",StringComparison.Ordinal);
         }
-        public static bool Suggest(Entry n,long cutoff){
-            return !n.IsDir&&!n.Block&&n.Size>0&&n.Stamp>0&&n.Stamp<cutoff&&
-              (n.Name.EndsWith(".tmp",StringComparison.OrdinalIgnoreCase)||n.Name.EndsWith(".temp",StringComparison.OrdinalIgnoreCase))&&n.Area==Area.Temp;
+        // Only consider unprotected files. Downloads applies to direct children
+        // of the user's known folder, never an arbitrary folder named Downloads.
+        public static Suggestion Suggest(Entry n){
+            if(n.IsDir||n.Block||n.Size<=0||n.Stamp<=0)return Suggestion.None;
+            int dot=n.Name.LastIndexOf('.');
+            if(dot<=0||n.Name.Length-dot>13)return Suggestion.None;
+            string ext=n.Name.Substring(dot).ToLowerInvariant();
+            if(n.Area==Area.Temp){
+                switch(ext){
+                    case ".tmp":case ".temp":return Suggestion.Temporary;
+                    case ".cache":return Suggestion.Cache;
+                    case ".log":case ".etl":return Suggestion.Log;
+                    case ".dmp":return Suggestion.Crash;
+                }
+            }else if(n.Area==Area.Downloads){
+                switch(ext){
+                    case ".crdownload":case ".part":case ".partial":return Suggestion.Partial;
+                    case ".msi":case ".msix":case ".msixbundle":case ".appx":case ".appxbundle":return Suggestion.Installer;
+                    case ".exe":
+                        if(n.Format==Format.Setup&&n.Name.IndexOf("uninstall",StringComparison.OrdinalIgnoreCase)<0)return Suggestion.Installer;
+                        break;
+                    case ".zip":case ".7z":case ".rar":case ".tgz":return Suggestion.Archive;
+                    case ".gz":if(n.Name.EndsWith(".tar.gz",StringComparison.OrdinalIgnoreCase))return Suggestion.Archive;break;
+                }
+            }
+            return Suggestion.None;
+        }
+        public static int Group(Suggestion suggestion){
+            switch(suggestion){
+                case Suggestion.Temporary:case Suggestion.Cache:return 1;
+                case Suggestion.Log:case Suggestion.Crash:return 2;
+                case Suggestion.Partial:case Suggestion.Installer:case Suggestion.Archive:return 3;
+                default:return 0;
+            }
         }
         public static string[] Describe(Entry n){
             string tip=null,detail=null;
@@ -165,7 +200,7 @@ namespace DiskLens {
             }
             int f=(int)n.Format;
             string stats=n.IsDir&&n.Share>=50&&n.Format!=Format.Other?labels[f]+"が容量の"+n.Share+"%":"";
-            if(n.Candidate){
+            if(n.CanBatch){
                 tip="30日以上前の一時ファイル";
                 detail="ユーザーの一時フォルダー内にあり、拡張子は "+Path.GetExtension(n.Name)+" です。最終更新から30日以上経っています。使用中や復元用でないか確認してください。";
             }else if(tip==null){

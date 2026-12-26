@@ -116,6 +116,39 @@ enum Area {
     }
 }
 
+enum Suggestion: String {
+    case none, temporary, cache, log, crash, partial, installer, archive, image
+    var group: Int {
+        switch self {
+        case .none: return 0
+        case .temporary,.cache: return 1
+        case .log,.crash: return 2
+        case .partial,.installer,.archive,.image: return 3
+        }
+    }
+    static func classify(_ r:Record, _ ext:String, area:Area, downloads:Bool, cutoff:Int64) -> Suggestion {
+        guard r.file, r.size>0, r.links==1, r.modified>0, r.modified<cutoff, !r.locked, !r.offline else {return .none}
+        if area == .cache {
+            switch ext {
+            case "tmp","temp":return .temporary
+            case "cache":return .cache
+            case "log":return .log
+            case "crash","ips","dmp":return .crash
+            default:return .none
+            }
+        }
+        guard downloads, area == .ordinary else {return .none}
+        switch ext {
+        case "crdownload","part","partial","download":return .partial
+        case "pkg":return .installer
+        case "dmg":return .image
+        case "zip","7z","rar","tgz":return .archive
+        case "gz" where r.name.lowercased().hasSuffix(".tar.gz"):return .archive
+        default:return .none
+        }
+    }
+}
+
 final class Item {
     let record: Record
     let id: Int, parent: Int
@@ -127,14 +160,16 @@ final class Item {
     var share = 0
     var secondary = Category.other
     var secondShare:UInt8 = 0
-    var incomplete = false, protected = false, guarded = false, candidate = false
+    var incomplete = false, protected = false, guarded = false
+    var reason = Suggestion.none
+    var canBatch: Bool { reason == .temporary && canStage }
     var canStage: Bool { parent >= 0 && !incomplete && !protected && !guarded }
-    var kind: String { canStage ? (candidate ? "safe":"review") : "protect" }
+    var kind: String { canStage ? (canBatch ? "safe":"review") : "protect" }
     init(_ r: Record, _ id: Int, _ parent: Int, _ area: Area) {
         record=r; self.id=id; self.parent=parent; self.area=area
     }
     var caption: (String,String) {
-        if candidate { return ("30日以上前の一時ファイル","キャッシュ内にある古い一時ファイルです。使用中でないか確認してください。") }
+        if canBatch { return ("30日以上前の一時ファイル","キャッシュ内にある古い一時ファイルです。使用中でないか確認してください。") }
         switch area {
         case .system: return ("macOS のシステム領域","起動や動作に必要なファイルが含まれます。")
         case .apps: return ("アプリとパッケージ","アプリ本体やライブラリが含まれます。対応するアプリや Finder で管理してください。")
@@ -240,7 +275,7 @@ final class Scan: @unchecked Sendable {
             if !dir.incomplete { cache?.remember(path,live,listing) }
         }
         let part=span/Double(max(1,listing.count))
-        let inHome=within(path,home), atHome=path==home
+        let inHome=within(path,home), atHome=path==home, downloads=path==home+"/Downloads"
         dir.children.reserveCapacity(listing.count)
         for (position,r) in listing.enumerated() {
             try stop.check()
@@ -254,8 +289,10 @@ final class Scan: @unchecked Sendable {
             let node=Item(r,id,dir.id,area)
             let allowed=inHome && r.device==homeDevice && !r.locked
             let special=(atHome && Area.protectedRoots.contains(r.name.lowercased()))
-            node.candidate=allowed && !r.directory && area == .cache && ["tmp","temp"].contains(ext) && r.size>0 && r.modified>0 && r.modified<cutoff && r.links==1
-            node.protected = !allowed || special || (area != .ordinary && !node.candidate) ||
+            if allowed && (area == .cache || downloads) {
+                node.reason=Suggestion.classify(r,ext,area:area,downloads:downloads,cutoff:cutoff)
+            }
+            node.protected = !allowed || special || (area != .ordinary && node.reason == .none) ||
                 (!r.directory && (r.links>1 || ["pem","p12","mobileprovision","dylib","keychain-db","cer"].contains(ext)))
             dir.children.append(id); items.append(node)
             if r.directory {
@@ -266,7 +303,7 @@ final class Scan: @unchecked Sendable {
                 node.bytes=max(0,r.size); node.count=1
                 sizes[node.category.rawValue]+=node.bytes
                 processed+=node.bytes
-                if node.candidate && node.canStage { candidates.append(id) }
+                if node.reason != .none && node.canStage { candidates.append(id) }
             }
             dir.count+=node.count; dir.bytes+=node.bytes
             dir.incomplete = dir.incomplete || node.incomplete

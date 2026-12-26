@@ -178,6 +178,55 @@ namespace DiskLens {
             await Wait("document.querySelector('.dl-start')");
             Log("PASS: estimates in seconds, minutes and hours, no ETA on non-scan tasks");
         }
+        static async Task CandidateChecks(){
+            const string sample="整理の例";
+            var target=Path.Combine(dir,sample);
+            Captions.TestDownloads(Path.Combine(target,"Downloads"));
+            Action<string,int> old=(name,bytes)=>File.SetLastWriteTimeUtc(Put(Path.Combine(sample,name),bytes),DateTime.UtcNow.AddDays(-45));
+            old("render.tmp",1200000);old("preview.cache",820000);
+            old("app.LOG",3300000);old("app.dmp",9200000);old("trace.etl",180000);
+            old(@"Downloads\素材.zip",32000000);old(@"Downloads\PhotoSetup.exe",21000000);
+            old(@"Downloads\動画.mp4.crdownload",15000000);old(@"Downloads\Editor.msi",10000000);
+            old(@"Downloads\原本\保管.zip",1024);old(@"Downloads\自作.exe",1024);
+            old(@"Downloads\uninstall.exe",1024);old(@"Downloads\書類.pdf",1024);
+            old(@"Downloads\main.log",1024);old("empty.log",0);old("outside.zip",1024);
+            old(@"Backup\app.log",1024);old(@"OneDrive\app.log",1024);old(".private.log",1024);
+            Put(Path.Combine(sample,"recent.log"),4096);
+            for(int i=0;i<50;i++)old("history"+i+".log",100);
+            await window.Scan(target);
+            await Wait("document.querySelector('.dl-drive b')?.textContent==='整理の例'");
+            var index=window.state.Index;
+            var items=index.Candidates;
+            Require(items.Count==59&&items.Count(e=>e.CanBatch)==1&&items[0].Name=="素材.zip","only eligible ages, locations, extensions and positive sizes enter suggestions");
+            Require(items.Count(e=>e.Kind=="review")==58&&items.Single(e=>e.CanBatch).Name=="render.tmp","all new reasons retain review status");
+            var batch=new Presentation(index);
+            batch.AddPage(items.Take(20).Select(e=>e.Id).ToArray());
+            Require(batch.Staged.Count==1&&batch.Staged[0].Name=="render.tmp","native bulk staging excludes review items");
+            await Hit("[data-act=safe]");
+            await Wait("document.querySelectorAll('.dl-groups button').length===4 && document.querySelectorAll('.dl-row').length===50");
+            await CheckPanel("mixed cleanup suggestions");
+            await Hit("[data-act=addPage]");
+            await Wait("document.querySelector('#dl-count').innerText==='1'");
+            Require(window.state.Staged.Single().Name=="render.tmp","batch in mixed page only stages green items");
+            await Hit("[data-act=group][data-id='3']");
+            await Wait("document.querySelectorAll('.dl-row').length===4 && !document.querySelector('[data-act=addPage]')");
+            Require(await JS("document.querySelector('.dl-overview strong').innerText==='74.4 MB'&&document.querySelectorAll('.dl-row .dl-review').length===4")=="true","downloads have a separate size and manual review");
+            await Hit(".dl-rowmain");
+            await Wait("document.querySelector('.dl-callout')?.innerText.includes('展開済み')");
+            await Hit(".dl-dismiss");
+            await Wait("document.querySelector('.dl-groups [aria-pressed=true]')?.textContent==='ダウンロード'");
+            await Hit("[data-act=group][data-id='2']");
+            await Wait("document.querySelector('.dl-pager')&&document.querySelector('.dl-caption')?.innerText.includes('診断記録')");
+            await Hit("[data-act=next]");
+            await Wait("document.querySelectorAll('.dl-row').length===3");
+            await Hit("[data-act=group][data-id='1']");
+            await Wait("document.querySelectorAll('.dl-row').length===2 && document.querySelector('.dl-row .dl-safe')");
+            await Hit("[data-act=basket]");
+            await Hit("[data-act=clear]");
+            await Wait("!document.querySelector('[data-act=recycle]')");
+            await Hit(".dl-view");
+            await Wait("!document.querySelector('.dl-open')");
+        }
         static async Task FolderCaptions(){
             Put(@"用途の例\撮影原本\IMG_001.NEF",9000000);
             Put(@"用途の例\撮影原本\IMG_001.XMP",300);
@@ -460,6 +509,7 @@ namespace DiskLens {
             await Wait("document.querySelector('.dl-empty')");
             Require(window.state.Index.Root.Size==0,"empty folder");
             await NavigationChecks();
+            await CandidateChecks();
             await FolderCaptions();
             Log("PASS: real WebView navigation, search, pagination, details");
         }

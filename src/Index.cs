@@ -18,17 +18,19 @@ namespace DiskLens {
         public FileAttributes Attr;
         public Area Area;
         public Format Format;
-        public bool Block, Incomplete, GuardedChild, Candidate, Unidentified, FreshOnly;
+        public bool Block, Incomplete, GuardedChild, Unidentified, FreshOnly;
+        public Suggestion Reason;
+        public bool CanBatch { get { return Reason==Suggestion.Temporary&&CanStage; } }
         public byte SecondFormat,SecondShare;
         public int Share;
         public bool IsDir { get { return Children != null; } }
         public bool CanStage { get { return Parent != null && !Block && !Incomplete && !GuardedChild; } }
-        public string Kind { get { return Block || GuardedChild || Incomplete ? "protect" : Candidate ? "safe" : "review"; } }
+        public string Kind { get { return Block || GuardedChild || Incomplete ? "protect" : CanBatch ? "safe" : "review"; } }
         public string Full { get { return Parent == null ? Name : Path.Combine(Parent.Full, Name); } }
         internal Entry CopyFor(Entry parent){
             var copy=new Entry{Name=Name,FileId=FileId,Attr=Attr,Stamp=Stamp,Parent=parent,
                 Area=Area,Format=Format,Share=Share,SecondFormat=SecondFormat,SecondShare=SecondShare,Count=Count,Size=Size,Block=Block,
-                GuardedChild=GuardedChild,Unidentified=Unidentified,Candidate=Candidate};
+                GuardedChild=GuardedChild,Unidentified=Unidentified};
             if(IsDir)copy.Children=new List<Entry>(Children.Count);
             return copy;
         }
@@ -169,9 +171,14 @@ namespace DiskLens {
                 Entry dir=index.Entries[i];
                 if(dir.IsDir)index.Entries.AddRange(dir.Children);
                 dir.Id=i;
-                if(dir.Candidate)index.Candidates.Add(dir);
-                else if(dir.Area==Area.Temp&&dir.Stamp<index.nextCandidate&&Captions.Suggest(dir,Int64.MaxValue))
-                    index.nextCandidate=dir.Stamp;
+                // Apply the same age rules to live, cached and copied listings.
+                if(dir.Area!=Area.Temp&&dir.Area!=Area.Downloads)continue;
+                var reason=Captions.Suggest(dir);
+                if(reason==Suggestion.None)continue;
+                if(dir.Stamp<index.Cutoff){
+                    dir.Reason=reason;
+                    index.Candidates.Add(dir);
+                }else if(dir.Stamp<index.nextCandidate)index.nextCandidate=dir.Stamp;
             }
             index.Candidates.Sort(Entry.Compare);
             ct.ThrowIfCancellationRequested();
@@ -253,7 +260,6 @@ namespace DiskLens {
                 if(child.IsDir)CopyBranch(original,child,totals,ref copied);
                 else{
                     totals.Sizes[(int)child.Format]+=child.Size;
-                    if(child.Area==Area.Temp)child.Candidate=Captions.Suggest(child,Cutoff);
                 }
             }
         }
@@ -357,7 +363,6 @@ namespace DiskLens {
                 }else{
                     child.Count=1;child.Format=Captions.TypeOf(child.Name);
                     child.Block=path.Length+(path.Length==3?0:1)+child.Name.Length>247||Captions.Locked(child,null)||!fixedDisk;
-                    child.Candidate=child.Area==Area.Temp&&!child.Block&&Captions.Suggest(child,Cutoff);
                     totals.Sizes[(int)child.Format]+=child.Size;
                     dir.Size+=child.Size;dir.Count++;dir.GuardedChild|=child.Block;
                     bytes+=child.Size;

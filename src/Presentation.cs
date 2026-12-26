@@ -13,6 +13,7 @@ namespace DiskLens {
         public int id {get;set;}
         public int sort {get;set;}
         public int page {get;set;}
+        public int group {get;set;}
         public int[] ids {get;set;}
     }
     internal sealed class Presentation {
@@ -49,7 +50,7 @@ namespace DiskLens {
         }
         public void AddPage(int[] ids){
             if(ids==null||ids.Length>PerPage)return;
-            var batch=ids.Distinct().Select(id=>Index.Get(id)).Where(x=>x.Candidate&&CanAdd(x)&&!Staged.Any(p=>p.Contains(x))).ToArray();
+            var batch=ids.Distinct().Select(id=>Index.Get(id)).Where(x=>x.CanBatch&&CanAdd(x)&&!Staged.Any(p=>p.Contains(x))).ToArray();
             if(Staged.Count+batch.Length>500)throw new InvalidOperationException("一度に整理できるのは500項目までです。");
             Staged.AddRange(batch);
         }
@@ -91,7 +92,8 @@ namespace DiskLens {
             }
             string modified=e.Stamp>0?DateTime.FromFileTimeUtc(Math.Min(e.Stamp,2650467743999999999L)).ToLocalTime().ToString("yyyy/MM/dd"):"";
             return new {id=e.Id,name=name,size=e.Size,dir=e.IsDir,kind=e.Kind,can=CanAdd(e),tip=caption[0],detail=caption[1],count=e.Count,
-              path=e.Full,parent=e.Parent==null?-1:e.Parent.Id,children=children,date=modified,partial=e.Incomplete,facts=CaptionFacts(e)};
+              path=e.Full,parent=e.Parent==null?-1:e.Parent.Id,children=children,date=modified,partial=e.Incomplete,facts=CaptionFacts(e),
+              reason=e.Reason==Suggestion.None?null:e.Reason.ToString().ToLowerInvariant()};
         }
         public object View(int id){
             Entry e=Index.Get(id);
@@ -109,7 +111,7 @@ namespace DiskLens {
             Entry owner=Index.Get(q.id);
             IList<Entry> list;
             if(q.mode=="basket")list=Staged;
-            else if(q.mode=="safe")list=Index.Candidates;
+            else if(q.mode=="safe")list=q.group==0?Index.Candidates:Index.Candidates.Where(e=>Captions.Group(e.Reason)==q.group).ToList();
             else list=owner.Children??new List<Entry>();
             int start=q.mode=="other"&&list.Count>6?5:0;
             string find=(q.filter??"").Trim();
@@ -125,6 +127,7 @@ namespace DiskLens {
             if(q.sort==0&&find.Length==0)rows=list.Skip(start+page*PerPage);
             else rows=rows.Skip(page*PerPage);
             return new {type="page",mode=q.mode,page=page,pages=(count+PerPage-1)/PerPage,total=count,
+                group=q.group,groupSize=q.mode=="safe"?list.Sum(e=>e.Size):0,
                 rows=rows.Take(PerPage).Select(e=>Describe(e,0)).ToArray(),info=Summary()};
         }
     }

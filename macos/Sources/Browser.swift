@@ -8,6 +8,7 @@ struct Query: Decodable {
     var mode: String? = nil
     var filter: String? = nil
     var page: Int? = nil
+    var group: Int? = nil
     var sort: Int? = nil
     var ids: [Int]? = nil
 }
@@ -71,7 +72,7 @@ final class Browser {
         let old=staged
         do {
             for id in ids {
-                if try item(id).candidate && !staged.contains(where:{ancestor($0,of:id)}) { try toggle(id) }
+                if try item(id).canBatch && !staged.contains(where:{ancestor($0,of:id)}) { try toggle(id) }
             }
         } catch {staged=old;throw error}
     }
@@ -89,6 +90,7 @@ final class Browser {
         let dateText=date.string(from:Date(timeIntervalSince1970:Double(r.modified)/1e9))
         var result: Payload=["id":id,"name":r.name,"size":node.bytes,"dir":r.directory,"kind":node.kind,"can":node.canStage,
             "tip":tip,"detail":detail,"count":node.count,"path":scan.path(id),"parent":node.parent,"date":dateText,"partial":node.incomplete]
+        if node.reason != .none { result["reason"]=node.reason.rawValue }
         if r.directory {
             // Same bounded sample as the Windows view, from the sorted snapshot.
             let total=node.children.count,limit=min(32,total)
@@ -129,7 +131,9 @@ final class Browser {
         var ids: [Int]
         switch mode {
         case "basket": ids=staged
-        case "safe": ids=scan.candidates
+        case "safe":
+            let group=q.group ?? 0
+            ids=group==0 ? scan.candidates:scan.candidates.filter{scan.items[$0].reason.group==group}
         case "other" where owner.children.count>6: ids=Array(owner.children.dropFirst(5))
         default: ids=owner.children
         }
@@ -147,7 +151,9 @@ final class Browser {
         }
         let pages=(ids.count+49)/50, page=max(0,min(q.page ?? 0,pages-1))
         let rows=ids.dropFirst(page*50).prefix(50).map{describe($0,0)}
-        return ["type":"page","mode":mode,"rows":rows,"page":page,"pages":pages,"total":ids.count,"info":info]
+        let groupSize=mode=="safe" ? ids.reduce(Int64(0)){$0+scan.items[$1].bytes}:0
+        return ["type":"page","mode":mode,"rows":rows,"page":page,"pages":pages,"total":ids.count,"info":info,
+                "group":q.group ?? 0,"groupSize":groupSize]
     }
 }
 

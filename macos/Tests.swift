@@ -56,12 +56,40 @@ struct MacChecks {
             try expect(delta.items.count==reference.items.count && delta.items[0].bytes==492000+n*3997 &&
                 zip(delta.items,reference.items).allSatisfy{ a,b in
                     a.record==b.record && a.parent==b.parent && a.bytes==b.bytes && a.count==b.count &&
-                    a.kind==b.kind && a.category==b.category && a.share==b.share &&
+                    a.kind==b.kind && a.reason==b.reason && a.category==b.category && a.share==b.share &&
                     a.secondary==b.secondary && a.secondShare==b.secondShare && a.children==b.children
                 },"all cached records and totals match full scan, pass \(n)")
         }
     }
+    static func suggestions(_ base:String) throws {
+        let root=base+"/Candidates"
+        for name in ["test.tmp","app.log","trace.ips","preview.cache","saved.zip","setup.pkg","volume.dmg","movie.part","report.pdf"] {
+            try put(root+"/"+name,1024)
+        }
+        let tree=Scan(root:root)
+        try tree.build()
+        try expect(tree.candidates.isEmpty,"ordinary folders do not supply downloads or cache candidates")
+        // Exercise both location policies without writing to real user directories.
+        for node in tree.items.dropFirst() {
+            let r=node.record, ext=(r.name as NSString).pathExtension
+            let inCache=["tmp","log","ips","cache"].contains(ext)
+            let area:Area=inCache ? .cache:.ordinary
+            let fresh=Suggestion.classify(r,ext,area:area,downloads:!inCache,cutoff:r.modified)
+            let protected=Suggestion.classify(r,ext,area:.cloud,downloads:true,cutoff:Int64.max)
+            try expect(fresh == .none && protected == .none,"exclude recent and protected files: "+ext)
+            node.reason=Suggestion.classify(r,ext,area:area,downloads:!inCache,cutoff:Int64.max)
+            if node.reason != .none { tree.candidates.append(node.id) }
+        }
+        let browser=Browser(tree)
+        let results=try browser.page(Query(action:"page",id:0,mode:"safe",group:3))
+        let diagnostics=try browser.page(Query(action:"page",id:0,mode:"safe",group:2))
+        try expect(tree.candidates.count==8 && results["total"] as? Int == 4 &&
+            results["groupSize"] as? Int64 == 4096 && diagnostics["total"] as? Int == 2,"separate downloads and diagnostic totals")
+        try browser.addPage(tree.candidates)
+        try expect(browser.staged.count==1 && tree.items[browser.staged[0]].reason == .temporary,"batch staging excludes manual review")
+    }
     static func exercise(_ base: String) throws -> String {
+        try suggestions(base)
         try compareScans(base)
         let root=base+"/撮影データ"
         try put(root+"/街並み/朝の散歩.mov",2500000)
@@ -161,7 +189,7 @@ struct MacChecks {
         }
         try await wait("document.querySelectorAll('.dl-label').length===6")
         try await wait("document.querySelectorAll('[data-sector]').length===6")
-        app.send(["type":"update","status":"current","current":"0.7.3","latest":"","installed":true,"percent":0,"bytes":0,"text":""])
+        app.send(["type":"update","status":"current","current":"0.8.0","latest":"","installed":true,"percent":0,"bytes":0,"text":""])
         try await shot("mac-chart")
         app.updatePanel()
         try await wait("document.querySelector('#dl-updates').open && document.querySelector('#dl-update-message').hidden && !document.querySelector('#dl-update-message').textContent")
@@ -199,7 +227,7 @@ struct MacChecks {
         app.send(["type":"parent"])
         try await wait("!document.querySelector('.dl-parent') && document.querySelectorAll('.dl-label').length===6")
         try expect(true,"mouse and native back return to parent")
-        app.send(["type":"update","status":"available","current":"0.7.3","latest":"0.8.0","installed":true,"percent":0,"bytes":500000,"text":""])
+        app.send(["type":"update","status":"available","current":"0.8.0","latest":"0.9.0","installed":true,"percent":0,"bytes":500000,"text":""])
         try await wait("document.querySelector('.dl-update.dl-new')")
         app.updatePanel()
         try await wait("document.querySelector('#dl-updates').open && document.querySelector('#dl-update-go').textContent==='ダウンロード' && document.querySelector('#dl-update-message').textContent.includes('ディスクイメージ')")

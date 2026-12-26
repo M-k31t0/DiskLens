@@ -39,6 +39,16 @@
   const labels={safe:'削除候補',review:'要確認',protect:'削除不可'};
   const symbols={safe:'candidate',review:'eye',protect:'locked'};
   const tips={safe:'削除候補です。使用中でないか確認してください。',review:'要確認です。内容やバックアップを確認してください。',protect:'削除不可です。整理リストには追加できません。'};
+  const candidateGroups=['すべて','一時','ログ・診断','ダウンロード'];
+  const reasons={
+    cache:['アプリのキャッシュ','オフラインで使うデータや作業内容が残っていないか、アプリで確認してください。'],
+    log:['動作ログ','不具合を調査中の場合は、該当する期間の記録を残してください。'],
+    crash:['障害の診断記録','クラッシュの原因調査やサポートへの提出に必要か確認してください。'],
+    partial:['ダウンロード途中のファイル','ダウンロード中のものや再開予定のものは残してください。'],
+    installer:['インストーラーの可能性','導入済みか、同じバージョンを再入手できるか確認してください。'],
+    archive:['ダウンロードした圧縮ファイル','必要なファイルをすべて展開済みか確認してください。唯一の原本やバックアップは残してください。'],
+    image:['ダウンロードしたディスクイメージ','マウント中のものや、バックアップ、再取得できない原本は残してください。']
+  };
   const symbol=kind=>'<span class="dl-symbol dl-'+kind+'">'+icon(symbols[kind])+'</span>';
   const badge=kind=>'<span class="dl-status">'+symbol(kind)+labels[kind]+'</span>';
   const legend='<div class="dl-legend">'+Object.keys(labels).map(badge).join('')+'</div>';
@@ -291,6 +301,7 @@
   let info=null,current=null,picked=null,drives=[],selected=null,busy=false,scanning=false;
   let estimateTimeout,lastEstimateAt=0,stopping=false;
   let panel='map',menu='',pageData=null,sort=0,filter='',pageIndex=0,dict=new Map(),waitSearch,helpOrigin='list';
+  let candidateGroup=0;
   let noticeTimer,tipTimer,lastTip=null,stamp=0,lastPanel='',pendingFocus=null;
   const foot=$('#dl-foot'),status=$('#dl-info'),toast=$('#dl-notice'),tooltip=document.getElementById('tip');
   const chosen=n=>info.staged.includes(Number(n.id));
@@ -587,7 +598,7 @@
   }
   function help(){
     return topLine('使い方')+'<div class="dl-details"><p>円の領域か名前を選ぶと中身を開きます。左上の戻るボタン、円の中央、'+(mac?'⌘↑':'Alt + ↑')+' で親フォルダーに戻れます。左上のパスを押すと、上位の階層を選べます。</p><p>保存場所・フォルダー名・拡張子・容量の内訳から用途を推定します。ファイルの中身は読みません。</p></div>'+
-     [['safe',(mac?'ホームの Library/Caches':'ユーザーの一時フォルダー')+'内で、更新から30日以上経った .tmp と .temp。使用中でないか確認してください。'],['review','自分で内容やバックアップを確かめてから整理してください。'],['protect','システム領域やアプリ設定、保護項目を含むフォルダーなどは整理できません。']].map(([k,v])=>'<div class="dl-explain">'+badge(k)+'<div class="dl-caption">'+v+'</div></div>').join('')+
+     [['safe',(mac?'ホームの Library/Caches':'ユーザーの一時フォルダー')+'内で、更新から30日以上経った .tmp と .temp だけをまとめて追加できます。使用中のものは残してください。'],['review','更新から30日以上経ったログやキャッシュ、ダウンロード直下のインストーラーや圧縮ファイルなども候補に表示します。必要性を確認し、1件ずつ追加してください。'],['protect','システム領域やアプリ設定、保護項目を含むフォルダーなどは整理できません。']].map(([k,v])=>'<div class="dl-explain">'+badge(k)+'<div class="dl-caption">'+v+'</div></div>').join('')+
      note('＋ でリストに追加。トレイで確認してからごみ箱へ移します。'+(mac?'ホーム外は閲覧専用です。':'外付けのリムーバブルドライブは閲覧専用です。'));
   }
 
@@ -601,7 +612,12 @@
     return '<div class="dl-row" data-row="'+n.id+'">'+button+extra+'</div>';
   }
   const pageMode=()=>['list','other','basket','safe'].includes(panel);
-  const sendPage=()=>post('page',{id:Number(current.id),mode:panel,sort,page:pageIndex,filter});
+  const sendPage=()=>post('page',{id:Number(current.id),mode:panel,sort,page:pageIndex,filter,group:panel==='safe'?candidateGroup:0});
+  const batchIds=rows=>rows.filter(n=>n.kind==='safe'&&n.can&&!chosen(n)).map(n=>Number(n.id));
+  function groupPicker(){
+    return '<div class="dl-groups" role="group" aria-label="候補の種類">'+candidateGroups.map((name,i)=>
+      doBtn('group',name,'','data-id="'+i+'" aria-pressed="'+(i===candidateGroup)+'"')).join('')+'</div>';
+  }
   function showSide(){
     if(picked){side.innerHTML=detail(picked);return}
     if(panel==='map'){side.innerHTML='';return}
@@ -623,9 +639,9 @@
       }
     }else if(panel==='safe'){
       title='削除候補';
-      empty='30日以上経過した一時ファイルはありません。';
-      buttons=actionBtn('help','help','判定の基準')+(p.rows.length?tool('addPage','addAll','表示中の候補をまとめて追加'):'');
-      if(p.total)intro='<div class="dl-overview">'+count(p.total)+' 件'+spacer+'<strong>'+pretty(info.candidateSize)+'</strong></div>';
+      empty=candidateGroup?'この種類の候補はありません。':'更新から30日以上経った候補はありません。';
+      buttons=actionBtn('help','help','判定の基準')+(batchIds(p.rows).length?tool('addPage','addAll','このページの緑のチェックだけを追加'):'');
+      if(info.candidateCount)intro=groupPicker()+'<div class="dl-overview" aria-live="polite">更新から30日以上 ・ '+count(p.total)+' 件'+spacer+'<strong>'+pretty(p.groupSize)+'</strong></div>';
     }else{
       title=panel==='list'?'内訳':'その他';
       buttons=sorter+actionBtn('help','help','使い方と判定基準')+actionBtn('reveal','folder',revealLabel,idAttr(current))+stageBtn(current);
@@ -640,12 +656,11 @@
     if(search&&$('#filter')){$('#filter').focus();$('#filter').setSelectionRange(selection,selection)}
   }
   function showFoot(){
-    const preview=panel==='safe'&&!info.staged.length;
-    const change=preview?info.candidateSize:info.stagedSize;
+    const change=info.stagedSize;
     const after=pretty(Math.min(info.free+change,info.capacity));
-    const prefix=preview?'全候補':'選択分';
+    const prefix='選択分';
     const same=after===pretty(info.free);
-    const shownInPanel=!picked&&(preview||panel==='basket');
+    const shownInPanel=!picked&&panel==='basket';
     foot.innerHTML=!change||(same&&shownInPanel)?'':same?'<span>'+prefix+'の容量</span><b>'+pretty(change)+'</b>':'<span>'+prefix+'を整理後の空き容量（概算）</span><span>'+pretty(info.free)+'</span>'+icon('arrow',15)+'<b>'+after+'</b>';
   }
   function mark(n){
@@ -707,6 +722,11 @@
     }
   }
   function normalize(n,deep=false){
+    if(n.kind==='review'&&reasons[n.reason]){
+      const [tip,note]=reasons[n.reason];
+      n.tip=tip;
+      n.detail='最終更新から30日以上経っています。'+note;
+    }
     if(n.dir&&n.facts){
       const caption=folderCaption(n);
       if(caption){n.tip=caption.tip;n.detail=caption.detail}
@@ -721,6 +741,7 @@
     return n;
   }
   function setPanel(name){
+    if(name==='safe'&&panel!=='help')candidateGroup=0;
     picked=null;panel=name;menu='';pageIndex=0;pageData=null;
     clearTimeout(waitSearch);filter='';sort=0;
     if(pageMode())sendPage();else render();
@@ -842,12 +863,14 @@
       ancestors=r.ancestors||[];
       setPanel(!current.children.length?'list':lastPanel||'map');lastPanel='map';
     }else if(r.type==='page'){
-      if(panel!==r.mode||r.info.token!==info?.token)return;
+      if(panel!==r.mode||r.info.token!==info?.token||(panel==='safe'&&r.group!==candidateGroup))return;
+      const focusGroup=document.activeElement?.dataset.act==='group';
       info=r.info;pageData=r;pageIndex=r.page;
       r.rows.forEach(n=>normalize(n));
       if(side.dataset.view===panel&&!picked&&lastScene?.parent===current){
         showSide();showLocation();showFoot();light(null);
       }else render();
+      if(focusGroup)$('.dl-groups [aria-pressed=true]')?.focus({preventScroll:true});
     }else if(r.type==='staged'){
       info=r.info;
       if(picked&&panel==='basket'&&!chosen(picked))picked=null;
@@ -929,13 +952,18 @@
       case 'back':back();break;
       case 'sort':menu=old==='sort'?'':'sort';showSide();break;
       case 'order':sort=Number(id);pageIndex=0;sendPage();break;
+      case 'group':
+        if(panel!=='safe'||candidateGroup===Number(id))return;
+        candidateGroup=Number(id);pageIndex=0;
+        if($('.dl-scroll'))$('.dl-scroll').scrollTop=0;
+        sendPage();break;
       case 'prev':case 'next':
         pageIndex+=act==='next'?1:-1;
         if($('.dl-scroll'))$('.dl-scroll').scrollTop=0;
         sendPage();break;
       case 'toggle':post('toggle',{id:Number(id)});break;
       case 'reveal':post('reveal',{id:Number(id)});break;
-      case 'addPage':if(panel==='safe')post('addPage',{ids:pageData.rows.map(x=>Number(x.id))});break;
+      case 'addPage':if(panel==='safe'&&pageData?.group===candidateGroup)post('addPage',{ids:batchIds(pageData.rows)});break;
       case 'clear':if(panel==='basket')post('clear');break;
       case 'recycle':if(panel==='basket'&&!picked)post('recycle');break;
     }
