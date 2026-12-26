@@ -73,7 +73,16 @@ final class Browser {
     func clear(){ staged.removeAll() }
     var info: Payload {
         let total=scan.items[0]
-        return ["token":scan.token,"root":scan.root,"skipped":scan.skipped,"permissionSkips":scan.permissionSkips,
+        let states=scan.folderStates
+        let folders:[Payload]=scan.savedFolders.indices.map { i in
+            var value:Payload=["path":scan.savedFolders[i].path,"status":states[i]]
+            if let id=scan.savedNodes[i] {
+                value["bytes"]=scan.items[id].bytes
+                value["files"]=scan.items[id].count
+            }
+            return value
+        }
+        return ["savedFolders":folders,"token":scan.token,"root":scan.root,"skipped":scan.skipped,"permissionSkips":scan.permissionSkips,
                 "downloadsScanned":scan.root==home+"/Downloads","files":total.count,"bytes":total.bytes,
                 "free":capacityInfo.1,"capacity":capacityInfo.0,"reused":scan.reused,
                 "candidateCount":scan.candidates.count,"candidateSize":scan.candidates.reduce(Int64(0)){$0+scan.items[$1].bytes},
@@ -86,7 +95,10 @@ final class Browser {
         var result: Payload=["id":id,"name":r.name,"size":node.bytes,"dir":r.directory,"kind":node.kind,"can":node.canStage,
             "tip":tip,"detail":detail,"count":node.count,"path":scan.path(id),"parent":node.parent,"date":dateText,"partial":node.incomplete]
         if node.reason != .none { result["reason"]=node.reason.rawValue }
-        if r.directory {
+        if let extra=scan.extraRoots[id] {
+            result["name"]=within(extra,home) ? String(extra.dropFirst(home.count+1)) : extra
+        }
+        if r.directory && !node.readOnly {
             // Same bounded sample as the Windows view, from the sorted snapshot.
             let total=node.children.count,limit=min(32,total)
             let sample:[[Any]]=(0..<limit).map { i in

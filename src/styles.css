@@ -139,6 +139,16 @@ html,body{margin:0;background:var(--paper)}
 #disklens-win .dl-address:hover,#disklens-win .dl-address[aria-expanded=true]{background:var(--soft);color:var(--ink)}
 #disklens-win .dl-drive b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #disklens-win #dl-info{font-size:12px;color:var(--sub)}
+#disklens-win #dl-info:has(.dl-autofolders){display:flex;flex-wrap:wrap;gap:0 16px}
+#disklens-win #dl-info .dl-autofolders,#disklens-win .dl-saved button{color:var(--action)}
+#disklens-win .dl-saved{border-block:1px solid var(--divider);padding:14px 0;font-size:13px}
+#disklens-win .dl-saved h3{font-size:14px;margin-bottom:5px}
+#disklens-win .dl-saved button{display:flex;align-items:center;gap:6px;flex:none;padding:6px 0}
+#disklens-win .dl-saved button:hover,#disklens-win #dl-info .dl-autofolders:hover{text-decoration:underline}
+#disklens-win .dl-saved .dl-autofolders{margin-top:6px}
+#disklens-win .dl-saved-row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:12px;overflow-wrap:anywhere}
+#disklens-win .dl-saved-row small{display:block;color:var(--sub);font-size:12px;margin-top:3px}
+#disklens-win .dl-saved-row small.dl-red{color:light-dark(#b72d2d,#ff8585)}
 #disklens-win #dl-info:empty{display:none}
 #disklens-win .dl-place:has(.dl-parent) #dl-info{padding-left:calc(var(--up-size) + var(--loc-gap))}
 #disklens-win #dl-info button{display:flex;align-items:center;gap:6px;padding:3px 0}

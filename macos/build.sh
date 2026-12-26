@@ -32,9 +32,9 @@ if [[ -n "$identity" || -n "$profile" ]]; then
     echo "Set DISKLENS_DEVELOPER_ID and DISKLENS_NOTARY_PROFILE together." >&2
     exit 1
   fi
-  codesign --force --sign "$identity" --timestamp --options runtime "$app"
+  codesign --force --sign "$identity" --timestamp --options runtime --entitlements macos/Bookmarks.entitlements "$app"
 else
-  codesign --force --sign - --timestamp=none --options runtime "$app"
+  codesign --force --sign - --timestamp=none --options runtime --entitlements macos/Bookmarks.entitlements "$app"
 fi
 codesign --verify --deep --strict --verbose=2 "$app"
 mkdir "$work/volume"
@@ -53,7 +53,7 @@ if [[ "${1:-}" == "--test" ]]; then
   checks="$work/Checks.app"
   ditto "$app" "$checks"
   xcrun swiftc "${flags[@]}" -D TESTING -O -whole-module-optimization macos/Sources/*.swift macos/Tests.swift -o "$checks/Contents/MacOS/DiskLens"
-  codesign --force --sign - --timestamp=none "$checks"
+  codesign --force --sign - --timestamp=none --entitlements macos/Bookmarks.entitlements "$checks"
   "$checks/Contents/MacOS/DiskLens"
 fi
 mkdir "$work/mount"

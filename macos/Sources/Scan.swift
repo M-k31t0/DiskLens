@@ -247,14 +247,16 @@ final class Item {
     var secondary = Category.other
     var secondShare:UInt8 = 0
     var incomplete = false, protected = false, guarded = false
+    var readOnly = false
     var reason = Suggestion.none
     var canBatch: Bool { reason == .temporary && canStage }
-    var canStage: Bool { parent >= 0 && !incomplete && !protected && !guarded }
+    var canStage: Bool { parent >= 0 && !readOnly && !incomplete && !protected && !guarded }
     var kind: String { canStage ? (canBatch ? "safe":"review") : "protect" }
     init(_ r: Record, _ id: Int, _ parent: Int, _ area: Area) {
         record=r; self.id=id; self.parent=parent; self.area=area
     }
     var caption: (String,String) {
+        if readOnly {return ("自動スキャン・読み取り専用","整理するには ⌘O でフォルダを直接開いてください。")}
         if canBatch { return ("30日以上前の一時ファイル","キャッシュ内にある古い一時ファイルです。使用中でないか確認してください。") }
         switch area {
         case .system: return ("macOS のシステム領域","起動や動作に必要なファイルが含まれます。")
@@ -290,7 +292,18 @@ final class Scan: @unchecked Sendable {
     let stop: StopFlag
     var items=[Item](), candidates=[Int]()
     var skipped=0, reused=0
-    private(set) var permissionSkips=0
+    private var excludedPaths=Set<String>()
+    var permissionSkips:Int {excludedPaths.count}
+    private(set) var savedFolders:[SavedFolder]
+    private(set) var savedNodes:[Int?]
+    var folderStates:[String] {
+        savedNodes.map { id in
+            guard let id=id else {return includeSaved ? "missing":"idle"}
+            return extraRoots[id] == nil ? "included":"added"
+        }
+    }
+    private(set) var extraRoots=[Int:String]()
+    let includeSaved:Bool
     private var processed: Int64=0
     private let start=ProcessInfo.processInfo.systemUptime
     private var last: Double=0
@@ -298,12 +311,18 @@ final class Scan: @unchecked Sendable {
     var cache: ListingCache?
     var progress: ((Payload)->Void)?
     private let homeDevice=Record.read(home,name:"")?.device
-    init(root: String, stop: StopFlag=StopFlag()) {
+    init(root: String, stop: StopFlag=StopFlag(), saved:[SavedFolder]=[], includeSaved:Bool=false) {
+        savedFolders=saved
+        self.includeSaved=includeSaved
+        savedNodes=Array(repeating:nil,count:saved.count)
         self.root=MediaLibrary.contains(root) ? root : canonical(root); self.stop=stop
     }
     func path(_ id: Int) -> String {
         var parts=[String](), i=id
-        while i > 0 { parts.append(items[i].record.name); i=items[i].parent }
+        while i > 0 {
+            if let base=extraRoots[i] {return parts.reversed().reduce(base,childPath)}
+            parts.append(items[i].record.name); i=items[i].parent
+        }
         return parts.reversed().reduce(root,childPath)
     }
     func build() throws {
@@ -336,21 +355,71 @@ final class Scan: @unchecked Sendable {
         }
         progress?(["type":"progress","count":items.count-1,"bytes":processed,"seconds":estimated])
     }
-    private func walk(_ dir: Item,_ path: String,_ depth: Int,_ base: Double,_ span: Double) throws -> [Int64] {
+    // Never enumerate the parents of a selected subfolder. Add only the
+    // approved subtree if the ordinary walk or a saved parent didn't cover it.
+    private func covered(_ path:String, _ row:Record) -> Int? {
+        func matches(_ start:Int,_ base:String) -> Int? {
+            guard within(path,base) else {return nil}
+            var node=items[start]
+            for part in path.dropFirst(base.count).split(separator:"/") {
+                guard let id=node.children.first(where:{extraRoots[$0]==nil && items[$0].record.name==part}) else {return nil}
+                node=items[id]
+            }
+            return node.record.device==row.device && node.record.inode==row.inode ? node.id : nil
+        }
+        if let found=matches(0,root) {return found}
+        for (id,base) in extraRoots {
+            if let found=matches(id,base) {return found}
+        }
+        return nil
+    }
+
+    private func appendSaved(_ top:Item, _ sizes:inout [Int64]) throws {
+        let indices=savedFolders.indices.sorted{savedFolders[$0].path.utf8.count < savedFolders[$1].path.utf8.count}
+        for i in indices {
+            try stop.check()
+            let folder=savedFolders[i]
+            do {
+                try folder.withAccess { row, renewed in
+                    savedFolders[i]=renewed
+                    if let existing=covered(folder.path,row) {savedNodes[i]=existing;return}
+                    let node=Item(row,items.count,top.id,Area.forRoot(folder.path))
+                    node.readOnly=true
+                    items.append(node)
+                    extraRoots[node.id]=folder.path
+                    guard let sub=try walk(node,folder.path,1,1,0) else {
+                        extraRoots.removeValue(forKey:node.id)
+                        items.removeLast()
+                        return
+                    }
+                    if excludedPaths.remove(folder.path) != nil {skipped-=1}
+                    savedNodes[i]=node.id
+                    top.children.append(node.id)
+                    top.bytes+=node.bytes;top.count+=node.count
+                    top.incomplete = top.incomplete || node.incomplete
+                    top.guarded=true
+                    for j in sizes.indices {sizes[j]+=sub[j]}
+                }
+            } catch is CancellationError {throw CancellationError()}
+              catch {continue} // A disconnected volume or invalid bookmark must not block the rest.
+        }
+    }
+
+    private func walk(_ dir: Item,_ path: String,_ depth: Int,_ base: Double,_ span: Double) throws -> [Int64]? {
         try stop.check()
         var sizes=[Int64](repeating:0,count:Category.allCases.count)
         guard depth<160 && path.utf8.count<1018,
               let live=Record.read(path,name:dir.record.name),live.directory,!live.offline,
-              live.device==dir.record.device,live.inode==dir.record.inode else { skip(dir); return sizes }
+              live.device==dir.record.device,live.inode==dir.record.inode else { skip(dir); return nil }
         var listing=[Record]()
-        if let saved=cache?.listing(path,live) {
+        if !dir.readOnly,let saved=cache?.listing(path,live) {
             listing=saved; reused += 1
         } else {
             let names: [String]
-            do { names=try fm.contentsOfDirectory(atPath:path) } catch { skip(dir); return sizes }
+            do { names=try fm.contentsOfDirectory(atPath:path) } catch { skip(dir); return nil }
             for name in names {
                 try stop.check()
-                if ScanAccess.excludes(name,in:path) {permissionSkips+=1;skip(dir);continue}
+                if ScanAccess.excludes(name,in:path) {excludedPaths.insert(childPath(path,name));skip(dir);continue}
                 let p=childPath(path,name)
                 if ["/dev","/Volumes","/System/Volumes","/net","/home","/automount"].contains(p) || name==".Trash" || name==".Trashes" ||
                     name.unicodeScalars.contains(where:{ CharacterSet.controlCharacters.contains($0) || CharacterSet.newlines.contains($0) ||
@@ -361,7 +430,7 @@ final class Scan: @unchecked Sendable {
                       r.device==dir.record.device || path=="/" else { skip(dir); continue }
                 listing.append(r)
             }
-            if !dir.incomplete { cache?.remember(path,live,listing) }
+            if !dir.readOnly && !dir.incomplete { cache?.remember(path,live,listing) }
         }
         let part=span/Double(max(1,listing.count))
         let inHome=within(path,home), atHome=path==home, downloads=path==home+"/Downloads"
@@ -376,7 +445,8 @@ final class Scan: @unchecked Sendable {
             let ext=suffix(r.name)
             let area=Area.classify(p,r.name,dir.area,ext:ext)
             let node=Item(r,id,dir.id,area)
-            let allowed=inHome && r.device==homeDevice && !r.locked
+            node.readOnly=dir.readOnly
+            let allowed=(!dir.readOnly) && inHome && r.device==homeDevice && !r.locked
             let special=(atHome && Area.protectedRoots.contains(r.name.lowercased()))
             if allowed && (area == .cache || downloads) {
                 node.reason=Suggestion.classify(r,ext,area:area,downloads:downloads,cutoff:cutoff)
@@ -385,8 +455,9 @@ final class Scan: @unchecked Sendable {
                 (!r.directory && (r.links>1 || ["pem","p12","mobileprovision","dylib","keychain-db","cer"].contains(ext)))
             dir.children.append(id); items.append(node)
             if r.directory {
-                let sub=try walk(node,p,depth+1,fraction,part)
-                for i in sizes.indices { sizes[i]+=sub[i] }
+                if let sub=try walk(node,p,depth+1,fraction,part) {
+                    for i in sizes.indices { sizes[i]+=sub[i] }
+                }
             } else {
                 node.category=Category.lookup[ext] ?? .other
                 node.bytes=max(0,r.size); node.count=1
@@ -398,6 +469,7 @@ final class Scan: @unchecked Sendable {
             dir.incomplete = dir.incomplete || node.incomplete
             dir.guarded = dir.guarded || !node.canStage
         }
+        if depth==0 && includeSaved && !savedFolders.isEmpty {try appendSaved(dir,&sizes)}
         if dir.bytes>0,let high=sizes.max(),let pos=sizes.firstIndex(of:high) {
             dir.category=Category(rawValue:pos) ?? .other
             dir.share=Int((Double(high)*100/Double(dir.bytes)).rounded())

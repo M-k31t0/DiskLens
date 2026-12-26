@@ -158,8 +158,68 @@ struct MacChecks {
         try expect(cache.listing(home,folder)==nil,"reject a cached listing that would enter Downloads")
         try expect(volumes().compactMap{$0["id"] as? String}==[home,"/"],"external volumes require an explicit selection")
     }
+    static func savedFolderChecks(_ base:String) throws {
+        let root=base+"/Auto", extra=base+"/選んだフォルダ", nested=extra+"/Nested"
+        try put(root+"/Included/ordinary.txt",10)
+        try put(nested+"/new.txt",30)
+        try put(extra+"/second.mov",20)
+        try put(extra+"/Music.musiclibrary/private",400)
+        try fm.createSymbolicLink(atPath:extra+"/Alias",withDestinationPath:root)
+        let store=FolderStore(file:URL(fileURLWithPath:base+"/prefs/saved.plist"))
+        func dir(_ path:String) -> URL {URL(fileURLWithPath:path,isDirectory:true)}
+        let selection=try FolderStore.adding([dir(nested),dir(extra),dir(root+"/Included"),dir(extra)],to:[])
+        try store.save(selection)
+        let loaded=try store.load()
+        try expect(loaded==selection && loaded.count==3,"persist multiple folder bookmarks and replace a repeat selection")
+        let manual=Scan(root:root,saved:loaded)
+        try manual.build()
+        try expect(manual.items[0].bytes==10 && manual.folderStates.allSatisfy{$0=="idle"},"one-time scan ignores saved scopes")
+        let tree=Scan(root:root,saved:loaded,includeSaved:true)
+        tree.cache=ListingCache(root,dir(base+"/test-listings"),SymmetricKey(size:.bits256),"test",true)
+        try tree.build()
+        try expect(tree.items[0].bytes==60 && tree.items[0].count==3 && tree.extraRoots.count==1 &&
+            tree.folderStates==["included","added","included"],"restore without double-counting nested, overlapping or excluded items")
+        try expect(tree.cache!.current.pages.keys.allSatisfy{!within($0,extra)},"saved subtrees stay out of the ordinary listing cache")
+        let savedInfo=Browser(tree).info["savedFolders"] as? [Payload]
+        try expect(savedInfo?.compactMap{$0["bytes"] as? Int64}==[30,50,10] &&
+                   savedInfo?.compactMap{$0["files"] as? Int}==[1,2,1] &&
+                   savedInfo?.allSatisfy{$0["bookmark"]==nil}==true,"only folder paths, status and totals reach WebKit")
+        let sub=tree.items.first{$0.record.name=="new.txt"}
+        try expect(sub.map{tree.path($0.id)}==nested+"/new.txt" &&
+            tree.items.filter{$0.readOnly}.count==4 && tree.items.allSatisfy{!$0.readOnly || !$0.canStage},"saved paths are real and read-only through descendants")
+        var rejected=false
+        do {_=try tree.verifiedURL(sub!.id,check:StopFlag())} catch {rejected=true}
+        try expect(rejected,"read-only scope cannot be used for Trash")
+        try put(nested+"/new.txt",37)
+        let update=Scan(root:root,saved:try store.load(),includeSaved:true)
+        try update.build()
+        try expect(update.items[0].bytes==67,"reload the saved scopes and read changed files on the next launch")
+        try put(nested+"/new.txt",30)
+        let bad=SavedFolder(path:extra,inode:loaded[1].inode,bookmark:Data("invalid".utf8))
+        let wrong=SavedFolder(path:root+"/Included",inode:loaded[1].inode,bookmark:loaded[1].bookmark)
+        let mixed=Scan(root:root,saved:[bad,wrong,loaded[0]],includeSaved:true)
+        try mixed.build()
+        try expect(mixed.folderStates==["missing","missing","added"] && mixed.items[0].bytes==40,
+                   "unusable bookmarks skip only their own subtree without path fallback")
+        let again=try FolderStore.adding([dir(extra)],to:[bad])
+        try expect(again.count==1 && again[0].bookmark != bad.bookmark,"reselect replaces a broken bookmark")
+        try fm.moveItem(atPath:extra,toPath:extra+"-moved")
+        try put(extra+"/replacement",33)
+        let replaced=Scan(root:root,saved:again,includeSaved:true)
+        try replaced.build()
+        try expect(replaced.folderStates==["missing"] && replaced.items[0].bytes==10,"never follow a moved bookmark or open its replacement")
+        let media=base+"/Restricted.photoslibrary"
+        try put(media+"/data",20)
+        var refused=false
+        do {_=try FolderStore.adding([dir(media)],to:loaded)} catch {refused=true}
+        try expect(refused,"media libraries cannot be registered")
+        try store.save([])
+        let cleared=try store.load()
+        try expect(cleared.isEmpty && fm.fileExists(atPath:extra+"/replacement"),"forgetting a folder removes only the saved registration")
+    }
     static func exercise(_ base: String) throws -> String {
         try accessChecks(base)
+        try savedFolderChecks(base)
         try mediaLibraries(base)
         try suggestions(base)
         try compareScans(base)
@@ -294,6 +354,12 @@ struct MacChecks {
         try await wait("document.querySelectorAll('[data-sector]').length===6")
         app.send(["type":"update","status":"current","current":"0.8.0","latest":"","installed":true,"percent":0,"bytes":0,"text":""])
         try await shot("mac-chart")
+        try await wait("document.querySelector('#dl-info [data-act=saveFolders]')")
+        try await click("#dl-info [data-act=stats]")
+        try await wait("document.querySelector('.dl-saved [data-act=saveFolders]') && document.querySelector('.dl-saved').textContent.includes('自動スキャン')")
+        try await click("#dl-info [data-act=stats]")
+        try await wait("!document.querySelector('.dl-saved')")
+        try expect(true,"Mac automatic folder setup and scan details")
         try await click(".dl-drive")
         try await wait("document.querySelectorAll('.dl-drivemenu [data-act=drive]').length===2 && document.querySelector('.dl-drivemenu [data-act=folder]').textContent.includes('外付け')")
         try await click(".dl-drive")

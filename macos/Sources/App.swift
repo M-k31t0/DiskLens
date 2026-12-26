@@ -24,6 +24,9 @@ struct DiskLensMain {
     var onReady: (() -> Void)?
     private let worker=DispatchQueue(label:"DiskLens.Scan",qos:.userInitiated)
     private var lastListings:ListingCache.Store?
+    private var folders=[SavedFolder]()
+    private var folderStoreError=false
+    private let folderStore=FolderStore.local
     private var sideButtonMonitor:Any?
     lazy var updates=MacUpdates { [weak self] event in self?.send(event) }
 
@@ -103,7 +106,8 @@ struct DiskLensMain {
             send(["type":"ready","drives":volumes(),"system":home,"startup":true])
             if let test=testRoot {scan(test);return}
             updates.start()
-            scan(ScanAccess.startupRoot(UserDefaults.standard.string(forKey:"ScanRoot")))
+            do {folders=try folderStore.load()} catch {folderStoreError=true}
+            scan(folders.isEmpty ? ScanAccess.startupRoot(UserDefaults.standard.string(forKey:"ScanRoot")) : home)
             return
         }
         if q.action=="cancel" {if !moving {activity?.cancel()};return}
@@ -117,6 +121,7 @@ struct DiskLensMain {
         }
         if q.action=="drives" {send(["type":"drives","system":home,"drives":volumes()]);return}
         if q.action=="folder" {chooseFolder();return}
+        if q.action=="saveFolders" {chooseSavedFolders();return}
         if q.action=="scan" {
             guard let path=q.drive,volumes().contains(where:{$0["id"] as? String == path}) else {return}
             if confirmScan(){scan(path)}
@@ -125,6 +130,7 @@ struct DiskLensMain {
         guard let browser=model,q.token==browser.scan.token else {return}
         do {
             switch q.action {
+            case "forgetFolder": if let index=q.id {forgetFolder(index)}
             case "refresh": if confirmScan(){scan(browser.scan.root,force:q.mode=="full")}
             case "page": send(try browser.page(q))
             case "view": send(try browser.view(try browser.item(q.id).id))
@@ -160,6 +166,48 @@ struct DiskLensMain {
             self.scan(url.path)
         }
     }
+    @objc func chooseSavedFolders(){
+        guard ready,activity==nil,!moving,!updates.applying,window.attachedSheet==nil else {return}
+        let panel=NSOpenPanel()
+        panel.canChooseFiles=false;panel.canChooseDirectories=true;panel.allowsMultipleSelection=true
+        panel.directoryURL=URL(fileURLWithPath:home,isDirectory:true)
+        panel.prompt="自動スキャンに追加"
+        panel.message="⌘を押しながら複数選択できます。選んだフォルダをこのMacに記憶し、次回からもホームに読み取り専用で追加します。"
+        panel.beginSheetModal(for:window){ [weak self] result in
+            guard let self=self,result == .OK,!panel.urls.isEmpty else {return}
+            do {
+                let next=try FolderStore.adding(panel.urls,to:self.folders)
+                if self.folderStoreError {
+                    let alert=NSAlert()
+                    alert.messageText="以前のフォルダ登録を読み込めませんでした。"
+                    alert.informativeText="選んだフォルダで登録を作り直しますか？ ファイルは削除されません。"
+                    alert.addButton(withTitle:"キャンセル");alert.addButton(withTitle:"作り直す")
+                    guard alert.runModal() == .alertSecondButtonReturn else {return}
+                }
+                self.replaceFolders(next)
+            } catch {self.fail("登録できませんでした。"+error.localizedDescription)}
+        }
+    }
+    private func forgetFolder(_ index:Int){
+        guard folders.indices.contains(index),window.attachedSheet==nil else {return}
+        let alert=NSAlert()
+        alert.messageText="自動スキャンの登録を解除しますか？"
+        alert.informativeText=folders[index].path+"\n\nフォルダやファイルは削除されません。通常のスキャン範囲にある項目は引き続き集計します。"
+        alert.addButton(withTitle:"キャンセル");alert.addButton(withTitle:"登録を解除")
+        guard alert.runModal() == .alertSecondButtonReturn else {return}
+        var next=folders
+        next.remove(at:index)
+        replaceFolders(next)
+    }
+    private func replaceFolders(_ next:[SavedFolder]){
+        guard activity==nil,!moving,!updates.applying,confirmScan() else {return}
+        do {try folderStore.save(next)}
+        catch {fail("フォルダの登録を保存できませんでした。");return}
+        folders=next;folderStoreError=false
+        model=nil
+        send(["type":"invalidate"])
+        scan(home)
+    }
     func scan(_ path: String,force: Bool=false){
         guard activity==nil,!moving else {return}
         guard !MediaLibrary.contains(path) else {send(["type":"error","text":MediaLibrary.message]);return}
@@ -169,8 +217,9 @@ struct DiskLensMain {
         send(["type":"scanning","path":target,"incremental":false])
         let useCache=testRoot==nil
         let memory=force ? nil:lastListings
+        let saved=folders
         worker.async {
-            let result=Scan(root:target,stop:job)
+            let result=Scan(root:target,stop:job,saved:saved,includeSaved:target==home)
             do{
                 if useCache {result.cache=ListingCache.open(target,force:force,memory:memory)}
                 if result.cache?.incremental==true {
@@ -188,10 +237,15 @@ struct DiskLensMain {
                     guard self.activity===job else {return}
                     self.activity=nil
                     if (try? job.check())==nil {self.send(["type":"cancelled"]);return}
+                    if useCache && result.savedFolders != saved {
+                        do {try self.folderStore.save(result.savedFolders);self.folders=result.savedFolders}
+                        catch {self.send(["type":"notice","text":"フォルダのアクセス情報を更新できませんでした。"])}
+                    }
                     self.model=model
                     self.lastListings=snapshot
                     if useCache {UserDefaults.standard.set(target,forKey:"ScanRoot")}
                     self.send(initial)
+                    if self.folderStoreError {self.send(["type":"notice","text":"登録を読み込めませんでした。⇧⌘O でフォルダを選び直せます。"])}
                     self.onReady?()
                 }
                 if (try? job.check()) != nil {try? cache?.save()}
@@ -283,6 +337,8 @@ struct DiskLensMain {
         app.addItem(withTitle:"DiskLens を終了",action:#selector(NSApplication.terminate(_:)),keyEquivalent:"q")
         let file=section("ファイル")
         file.addItem(withTitle:"フォルダを選択…",action:#selector(chooseFolder),keyEquivalent:"o").target=self
+        let remember=file.addItem(withTitle:"自動スキャンにフォルダを追加…",action:#selector(chooseSavedFolders),keyEquivalent:"o")
+        remember.target=self;remember.keyEquivalentModifierMask=[.shift,.command]
         file.addItem(withTitle:"再スキャン",action:#selector(rescan(_:)),keyEquivalent:"r").target=self
         let full=file.addItem(withTitle:"全件スキャン",action:#selector(rescan(_:)),keyEquivalent:"r")
         full.target=self;full.tag=1;full.keyEquivalentModifierMask=[.shift,.command]

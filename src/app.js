@@ -423,6 +423,7 @@
       tooltip.style.top=(above>=4&&(!mark||below+tooltip.offsetHeight>innerHeight-4)?above:below)+'px';
     },keyboard?160:400);
   }
+  const addFolders=()=>doBtn('saveFolders',icon('add',16)+'自動スキャンに追加','dl-autofolders','aria-keyshortcuts="Meta+Shift+O" data-tooltip="複数のフォルダを登録（⇧⌘O）"');
   function driveMenu(){
     const rows=drives.map((d,i)=>{
       const used=d.capacity?clamp(1-d.free/d.capacity):0;
@@ -432,7 +433,7 @@
         '<small>空き '+pretty(d.free)+' / '+pretty(d.capacity)+'</small></span>'+
         (selectedDrive?icon('check',16):''),'','data-id="'+i+'" aria-pressed="'+selectedDrive+'"');
     });
-    return '<div class="dl-menu dl-drivemenu">'+rows.join('')+doBtn('folder',icon('folder',19)+(mac?'フォルダ・外付けディスクを選択':'フォルダーを選択'))+'</div>';
+    return '<div class="dl-menu dl-drivemenu">'+rows.join('')+doBtn('folder',icon('folder',19)+(mac?'フォルダ・外付けディスクを選択':'フォルダーを選択'))+(mac?addFolders():'')+'</div>';
   }
   function showLocation(){
     const up=!busy&&info&&prevChild();
@@ -458,6 +459,10 @@
     tray.setAttribute('aria-pressed',String(panel==='basket'));
     tray.setAttribute('aria-label',panel==='basket'&&!picked?'円グラフに戻る':'整理リスト（'+(info?.staged.length||0)+'件）');
     status.innerHTML=info&&!busy?doBtn('stats',icon('info',14)+count(current.count)+' ファイル'+(info.skipped&&!up?' ・ 未集計 '+count(info.skipped):''),'','aria-label="スキャン全体の集計を表示"'):'';
+    if(mac&&info&&!busy&&!up){
+      const saved=info.savedFolders||[],missing=saved.filter(f=>f.status==='missing').length;
+      status.innerHTML+=saved.length?doBtn('stats',icon('folder',14)+(missing?'要確認 '+count(missing)+' 件':'自動スキャン '+count(saved.length)+' 件'),'dl-autofolders','aria-label="自動スキャンの登録を管理"'):addFolders();
+    }
   }
   function center(node=null,animate=true){
     if(busy||!info)return;
@@ -590,10 +595,19 @@
       (n.date?'<dt>更新日</dt><dd>'+n.date+'</dd>':'')+
       '<dt>場所</dt><dd dir="ltr">'+esc(n.path)+'</dd></dl>'+explain(n)+'</div>';
   }
+  function savedFolderDetails(){
+    const labels={added:'追加集計・読み取り専用',included:'スキャン範囲に含まれています',missing:'未集計・接続を確認するか再選択してください',idle:'次回のホームスキャンで集計'};
+    const rows=(info.savedFolders||[]).map(({path,status,bytes,files},i)=>
+      '<div class="dl-saved-row"><div><bdi>'+esc(path)+'</bdi><small class="'+(status==='missing'?'dl-red':'')+'">'+(bytes!=null?pretty(bytes)+' ・ '+count(files)+' ファイル<br>':'')+esc(labels[status])+'</small></div>'+
+      doBtn('forgetFolder','登録解除','','data-id="'+i+'" aria-label="'+esc(path)+' の登録を解除"')+'</div>').join('');
+    return '<section class="dl-saved"><h3>自動スキャン</h3><p>選んだフォルダは次回からもホームに追加します。空き容量はホームのドライブの値です。</p>'+
+      rows+addFolders()+'</section>';
+  }
   function stats(){
     const reused=info.reused?'<dt>前回の集計を再利用</dt><dd>'+count(info.reused)+' フォルダー</dd>':'';
     return topLine('集計の詳細')+'<div class="dl-details"><dl class="dl-dl"><dt>スキャン範囲</dt><dd>'+esc(info.root)+'</dd><dt>合計</dt><dd>'+pretty(info.bytes)+'</dd><dt>ファイル</dt><dd>'+count(info.files)+'</dd><dt>未集計</dt><dd>'+count(info.skipped)+' 項目</dd>'+reused+'<dt>ドライブ容量</dt><dd>'+pretty(info.capacity)+'</dd><dt>空き</dt><dd>'+pretty(info.free)+'</dd></dl>'+
-    (mac&&info.permissionSkips?'<p>アクセス確認を避けるため、書類など '+count(info.permissionSkips)+' 項目を除外しました。特定のフォルダは ⌘O で選んでスキャンできます。</p>':'')+
+    (mac?savedFolderDetails():'')+
+    (mac&&info.permissionSkips?'<p>アクセス確認を避けるため '+count(info.permissionSkips)+' 項目を除外しました。今回だけスキャンするには ⌘O で選択してください。</p>':'')+
     '<p>'+(mac?'⇧⌘R':'Shift + F5')+' で前回の集計を使わずに全件スキャンできます。</p>'+
     '<p>グラフは読み取れたファイルの論理サイズです。圧縮、ハードリンク、システム領域などにより実際の使用量と異なる場合があります。1 GB は 1,024³ バイトとして表示します。</p><p>アクセスできない場所、リンク、オンライン専用項目などは集計から外しています。</p></div>';
   }
@@ -931,6 +945,8 @@
       if(!info){selected=d;startScreen()}else post('scan',{drive:d.id});
       return;
     }
+    if(mac&&act==='saveFolders'){post('saveFolders');return}
+    if(mac&&act==='forgetFolder'){post('forgetFolder',{id:Number(id)});return}
     if(act==='folder'){post('folder');return}
     if(act==='start'){if(selected)post('scan',{drive:selected.id});return}
     if(!info)return;
